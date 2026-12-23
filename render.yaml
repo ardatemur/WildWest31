@@ -1,0 +1,10 @@
+# Render ayari: New > Blueprint ile bu depoyu secince okunur
+services:
+  - type: web
+    name: altipatlar
+    runtime: node
+    region: frankfurt
+    plan: free          # hic uyumasin istersen: starter
+    buildCommand: ""
+    startCommand: node server.js
+    healthCheckPath: /saglik
