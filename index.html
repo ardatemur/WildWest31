@@ -83,6 +83,14 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
 #wait{position:fixed;inset:0;display:grid;place-items:center;font:400 34px/1.2 var(--slab);background:rgba(8,26,29,.55);text-align:center}
 @media (max-width:860px){#menu{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:start}.cards{grid-template-columns:1fr 1fr}.row{grid-template-columns:110px 1fr 44px}#lead{display:none}}
 @media (max-height:760px){.cards canvas{height:36px}.cards span{display:none}#menu h1{font-size:clamp(40px,10vh,70px)}.panel{padding:12px;gap:9px}#go{min-height:56px;font-size:27px}}
+#marks{position:absolute;inset:0;overflow:hidden}.mk{position:absolute;left:0;top:0;opacity:0;text-align:center;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000,0 0 8px #000a;white-space:nowrap}.mk b{display:block;letter-spacing:.03em}.mk span{font-size:12px;color:#fff0cf}.mk i{display:block;width:74px;height:6px;margin:3px auto 0;background:#0009;border-radius:3px;overflow:hidden}.mk u{display:block;height:100%;width:0;background:currentColor}
+#chat{position:absolute;left:18px;bottom:150px;width:min(380px,40vw);display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:600;text-shadow:0 1px 2px #000}#chat div{background:#0e2a2eb0;padding:4px 9px;border-radius:6px;width:fit-content;max-width:100%;overflow-wrap:anywhere;color:#fff0cf}#chat b{color:#ffc93c;margin-right:8px}#chat .n0{color:#8fd4ff}#chat .n1{color:#ff9c84}#chat .tk{background:#1b4a50d0}
+#sayb{position:absolute;left:18px;bottom:112px;width:min(380px,50vw);pointer-events:auto}#say{width:100%;box-sizing:border-box;font:600 16px/1.3 inherit;font-family:inherit;padding:8px 11px;border-radius:6px;border:2px solid #ffc93c;background:#0b2023f0;color:#fff0cf}
+#quick{position:absolute;left:18px;bottom:150px;background:#0e2a2ee8;border-radius:8px;padding:9px 13px;font-weight:600;font-size:15px;line-height:1.65;color:#fff0cf;white-space:pre}
+.vote{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;pointer-events:auto}#board h3{margin:12px 0 6px;font-size:16px;font-weight:700;text-align:center}.vote button{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;padding:9px 11px;font-size:14px;min-height:82px}.vote button.on{outline:3px solid #ffc93c}.vote kbd{font-size:12px}.vote b{font-size:16px}.vote span{font-size:12.5px;font-weight:500}.vote i{font-style:normal;font-weight:700;color:#ffc93c;min-height:1.2em}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px}.row2{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:14px}.row2 select{font:600 15px/1.2 inherit;font-family:inherit;padding:8px;border-radius:6px;border:2px solid #0e2a2e;background:#fff0cf;color:#2a1503;width:100%}details summary{cursor:pointer;font-weight:700;padding:4px 0}
+#ppl{display:flex;flex-direction:column;gap:5px;max-height:170px;overflow:auto}#ppl div{display:flex;gap:7px;align-items:center;font-weight:600}#ppl span{flex:1;overflow:hidden;text-overflow:ellipsis}#ppl button{padding:5px 10px;font-size:13px;min-height:0;width:auto}
+@media (max-width:640px){.opts{grid-template-columns:1fr}}
 </style></head>
 <body>
 <canvas id="gl" tabindex="-1"></canvas>
@@ -93,8 +101,6 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
     <div class="panel">
       <label class="f">Kasabadaki adın<input type="text" id="nick" maxlength="14" autocomplete="off" spellcheck="false"></label>
       <div class="seg" id="modes" role="group" aria-label="Oyun modu">
-        <button data-m="ffa">Deathmatch<small>Herkes tek başına</small></button>
-        <button data-m="tdm">Takım Savaşı<small>Kanun, Haydutlara karşı</small></button>
       </div>
       <button id="go">Online oyna</button>
       <div class="two"><button id="bots">Botlarla oyna</button><button id="priv">Özel oda</button></div>
@@ -113,13 +119,15 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
   <div id="hp"><div id="dy"><span>Dinamit [G]</span><s><u></u></s></div><b>100</b><i><u></u></i></div>
   <div id="spd"><i><u></u></i></div>
   <div id="gun"><div style="text-align:right"><b></b><br><span></span></div><svg viewBox="-52 -52 104 104" id="cyl"></svg><div id="slots"></div></div>
+  <div id="marks"></div><div id="chat" aria-live="polite"></div><div id="sayb" hidden><input id="say" type="text" maxlength="120" autocomplete="off" aria-label="Sohbet mesajı"></div><div id="quick" hidden></div>
   <div id="lob" hidden></div><div id="dead" hidden></div><div id="board" hidden></div>
 </div>
 <div id="wait" hidden>Kasabaya giriliyor…</div>
 
 <div class="dlg" id="pause" hidden><div>
   <h2>Mola</h2><p id="room" style="margin:0;font-weight:500"></p>
-  <button id="go2">Devam et</button><button id="inv2" hidden>Daveti kopyala</button>
+  <button id="go2">Devam et</button><button id="inv2" hidden>Daveti kopyala</button><button id="rset" hidden>Oda ayarları</button>
+  <div id="ppl" hidden></div>
   <div class="cards" id="cards2" role="group" aria-label="Ana silah, sonraki doğuşta geçerli"></div>
   <p style="margin:0;font-weight:500;color:#bfe3df">Silah değişikliği bir sonraki doğuşunda geçerli olur.</p>
   <div class="two"><button id="opt2">Ayarlar ve tuşlar</button><button id="quit">Menüye dön</button></div>
@@ -140,17 +148,26 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
     <dt>WASD</dt><dd>Yürü</dd><dt>Shift</dt><dd>Koş. Nefesin bitince dinlenmen gerekir</dd><dt>C</dt><dd>Çömel. Daha isabetli ve sessizsin</dd><dt>Boşluk</dt><dd>Zıpla, alçak engelleri aş</dd>
     <dt>Merdiven</dt><dd>Önündeyken ileri yürü, tırmanırsın</dd>
     <dt>Sağ tık</dt><dd>Nişan al. Kalçadan ateş dağılır, nişan alınca mermi nişangâha gider</dd><dt>Sol tık</dt><dd>Ateş et</dd>
-    <dt>1, 2, 3, Q, tekerlek</dt><dd>Ana silah, altıpatlar, bıçak, son silah</dd><dt>G veya F</dt><dd>Dinamit at</dd><dt>R / Tab</dt><dd>Doldur / skor tablosu</dd>
+    <dt>1, 2, 3, Q, tekerlek</dt><dd>Ana silah, altıpatlar, bıçak, son silah</dd><dt>G veya F</dt><dd>Dinamit at</dd><dt>R / Tab</dt><dd>Doldur / skor tablosu</dd><dt>Enter / T</dt><dd>Herkese yaz / takımına yaz</dd><dt>V</dt><dd>Hazır mesajlar, 1-8 ile gönder</dd>
   </dl></div>
   <button id="setx">Tamam</button>
 </div></div>
 
 <div class="dlg" id="prvd" hidden><div>
-  <h2>Özel oda</h2><p style="margin:0;font-weight:500">Aynı kodu yazan herkes aynı odaya girer. Özel odada bot olmaz, modu odayı ilk açan belirler.</p>
+  <h2>Özel oda</h2><p style="margin:0;font-weight:500">Aynı kodu yazan herkes aynı odaya girer.</p>
   <label class="f">Oda kodu<input type="text" id="code" maxlength="12" autocomplete="off" spellcheck="false"></label>
+  <details><summary>Oda ayarları</summary><p style="margin:6px 0;font-weight:500">Odayı ilk açansan bunlar geçerli olur. Açılmış bir odaya giriyorsan oranın ayarları geçerlidir. Oyun içinde Esc ile değiştirebilirsin.</p><div class="opts" id="prvo"></div></details>
   <div class="two"><button id="prvx">Vazgeç</button><button id="prvg" style="background:var(--sun);color:#2a1503">Odaya gir</button></div>
+</div></div>
+<div class="dlg" id="botd" hidden><div>
+  <h2>Botlarla oyna</h2><div class="opts" id="boto"></div>
+  <div class="two"><button id="botx">Vazgeç</button><button id="botg" style="background:var(--sun);color:#2a1503">Başla</button></div>
+</div></div>
+<div class="dlg" id="rsetd" hidden><div>
+  <h2>Oda ayarları</h2><p style="margin:0;font-weight:500">Uygulayınca odadaki herkes için yeni maç başlar.</p><div class="opts" id="rseto"></div>
+  <div class="two"><button id="rsetx">Vazgeç</button><button id="rsetg" style="background:var(--sun);color:#2a1503">Uygula, yeni maç başlat</button></div>
 </div></div>
 <div id="toast" role="alert" hidden></div>
 
-<script src="engine.js"></script><script src="models.js"></script><script src="world.js"></script><script src="vol.js"></script><script src="actors.js"></script><script src="ragdoll.js"></script><script src="sounds.js"></script><script src="audio.js"></script><script src="net.js"></script><script src="game.js"></script><script src="ui.js"></script>
+<script src="engine.js"></script><script src="rules.js"></script><script src="models.js"></script><script src="world.js"></script><script src="maps.js"></script><script src="vol.js"></script><script src="actors.js"></script><script src="ragdoll.js"></script><script src="sounds.js"></script><script src="audio.js"></script><script src="net.js"></script><script src="game.js"></script><script src="ui.js"></script>
 </body></html>

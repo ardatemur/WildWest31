@@ -83,15 +83,15 @@ class MB {
 /* ---- shader ortak parcalari ---- */
 const LIGHT = `
 precision highp float; precision highp int; precision highp sampler2DShadow; precision highp sampler2DArray; precision highp sampler3D;
-uniform vec3 uCam,uSun; uniform sampler2DShadow uSh,uShN; uniform float uShOn; uniform sampler3D uVol; uniform sampler2DArray uA,uN;
-const vec3 SUNC=vec3(5.0,3.78,2.78);
+uniform vec3 uCam,uSun,uSC,uSkT; uniform sampler2DShadow uSh,uShN; uniform float uShOn; uniform sampler3D uVol; uniform sampler2DArray uA,uN;
+#define SUNC uSC
 float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ return vn(p)*.5+vn(p*2.03+7.)*.25+vn(p*4.1+3.)*.14+vn(p*8.3+1.)*.08; }
 float pcf(sampler2DShadow m,vec3 s,float b,float r){ float t=r/float(textureSize(m,0).x),a=h1(gl_FragCoord.xy)*6.283,c=cos(a),d=sin(a); mat2 R=mat2(c,d,-d,c); float q=0.;
   const vec2 P[8]=vec2[8](vec2(-.33,-.94),vec2(.95,-.14),vec2(.34,.29),vec2(-.92,.39),vec2(-.24,.08),vec2(.45,.89),vec2(-.41,.78),vec2(.55,-.62)); for(int i=0;i<8;i++) q+=texture(m,vec3(s.xy+R*P[i]*t,s.z-b)); return q/8.; }
 float shadow(vec4 far,vec4 near){ if(uShOn<.5) return 1.; vec3 n=near.xyz*.5+.5; vec2 e=abs(near.xy); float k=smoothstep(.97,.86,max(e.x,e.y)); float a=1.,b=1.; if(k<1.){ vec3 s=far.xyz*.5+.5; if(s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.) a=pcf(uSh,s,.0010,1.5); } if(k>0.) b=pcf(uShN,n,.0007,2.0); return mix(a,b,k); }
-vec3 skyc(vec3 d){ float y=d.y; float s=max(dot(d,uSun),0.); vec3 c=mix(vec3(.92,.70,.50),vec3(.42,.58,.72),smoothstep(-.02,.30,y)); c=mix(c,vec3(.13,.29,.50),smoothstep(.2,.9,y)); c+=vec3(1.,.6,.28)*pow(s,6.)*.55; return c; }
+vec3 skyc(vec3 d){ float y=d.y; float s=max(dot(d,uSun),0.); vec3 c=mix(vec3(.92,.70,.50),vec3(.42,.58,.72),smoothstep(-.02,.30,y)); c=mix(c,vec3(.13,.29,.50),smoothstep(.2,.9,y)); c+=vec3(1.,.6,.28)*pow(s,6.)*.55; return c*uSkT; }
 vec3 envc(vec3 d,float r){ vec3 g=vec3(.34,.23,.15); vec3 k=skyc(vec3(d.x,max(d.y,0.),d.z)); k=mix(vec3(dot(k,vec3(.35,.5,.15))),k,.38)*vec3(1.03,1.,.96); return mix(g,k,smoothstep(-.12-r*.5,.10+r*.5,d.y)); }
 float volAO(vec3 p,vec3 n){ vec3 q=(p+n*.42-vec3(-45.,-.25,-33.))/vec3(90.,15.,66.); if(q.y>1.) return 1.; return texture(uVol,q).r; }
 vec3 fogc(vec3 c,vec3 p){ vec3 d=p-uCam; float l=length(d); d/=l; float f=1.-exp(-l*.0052-l*l*.000028); float s=pow(max(dot(d,uSun),0.),5.); return mix(c,mix(vec3(.70,.57,.46),vec3(1.30,.95,.64),s),f*.86); }
@@ -203,7 +203,7 @@ class Renderer {
   constructor(canvas) {
     this.cv = canvas; const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl2');
     this.sun = (() => { const q = [.56, .50, .50], l = Math.hypot(...q); return q.map(x => x / l); })();
-    this.main = this.prog(VS, FS); this.mod = this.prog(MVS, MFS); this.sky = this.prog(SKY_VS, SKY_FS); this.dep = this.prog(DEP_VS, DEP_FS); this.mdep = this.prog(MDEP_VS, DEP_FS); this.fx = this.prog(FX_VS, FX_FS);
+    this.sc = [5, 3.78, 2.78]; this.sk = [1, 1, 1]; this.main = this.prog(VS, FS); this.mod = this.prog(MVS, MFS); this.sky = this.prog(SKY_VS, SKY_FS); this.dep = this.prog(DEP_VS, DEP_FS); this.mdep = this.prog(MDEP_VS, DEP_FS); this.fx = this.prog(FX_VS, FX_FS);
     this.empty = gl.createVertexArray(); this.I = M4.T(0, 0, 0); this.queue = []; this.view = []; this.statics = []; this.tri = this.dyn(); this.pts = this.dyn(); this.scale = 1; this.setShadow(2048);
     gl.enable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); this.setVol(new Uint8Array([255]), 1, 1, 1); this.sg = this.tex2D(null);
   }
@@ -224,12 +224,15 @@ class Renderer {
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.enable(gl.DEPTH_TEST);
   }
-  tex2D(cv) { const gl = this.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, t); if (cv) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; }
+  tex2D(cv) { const gl = this.gl; if (this.sg) { gl.deleteTexture(this.sg); this.sg = null; } const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, t); if (cv) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; }
   /* gokyuzu gorunurlugu hacmi: ic mekan ve sacak alti yumusak karanlik */
-  setVol(d, x, y, z) { const gl = this.gl; this.vol = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, this.vol); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, x, y, z, 0, gl.RED, gl.UNSIGNED_BYTE, d); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v); }
+  setVol(d, x, y, z) { const gl = this.gl; if (this.vol) gl.deleteTexture(this.vol); this.vol = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, this.vol); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, x, y, z, 0, gl.RED, gl.UNSIGNED_BYTE, d); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v); }
+  /* harita degisince: isik tonu, eski aglarin birakilmasi */
+  mood(l) { const n = Math.hypot(...l.sun); this.sun = l.sun.map(x => x / n); this.sc = l.sc; this.sk = l.sk; if (this.shSize) this.setShadow(this.shSize); }
+  drop(m) { const gl = this.gl; gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.b); }
   mesh(mb) {
     const gl = this.gl, vao = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.v), gl.STATIC_DRAW); let o = 0;
-    [3, 3, 3, 2, 1].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, o); o += n * 4; }); return { vao, n: mb.v.length / 12 };
+    [3, 3, 3, 2, 1].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, o); o += n * 4; }); return { vao, b, n: mb.v.length / 12 };
   }
   /* models.js icindeki sikistirilmis model */
   model(m) {
@@ -263,7 +266,7 @@ class Renderer {
     const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shs[i].f); gl.viewport(0, 0, this.shSize, this.shSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.4, 2.5); gl.useProgram(this.dep.p); gl.uniformMatrix4fv(this.dep.u.uL, false, L); gl.uniformMatrix4fv(this.dep.u.uM, false, this.I);
     for (const m of this.statics) if (!m.noSh) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); } if (dyn) { this.items(this.queue, this.dep.u, false); gl.useProgram(this.mdep.p); gl.uniformMatrix4fv(this.mdep.u.uL, false, L); this.items(this.queue, this.mdep.u, true); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  bind(p, cam, VP) { const gl = this.gl, u = p.u; gl.useProgram(p.p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uL, false, this.L); gl.uniformMatrix4fv(u.uLN, false, this.LN); gl.uniform3f(u.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(u.uSun, this.sun); gl.uniform1f(u.uShOn, this.shSize > 1 ? 1 : 0); return u; }
+  bind(p, cam, VP) { const gl = this.gl, u = p.u; gl.useProgram(p.p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uL, false, this.L); gl.uniformMatrix4fv(u.uLN, false, this.LN); gl.uniform3f(u.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(u.uSun, this.sun); gl.uniform3fv(u.uSC, this.sc); gl.uniform3fv(u.uSkT, this.sk); gl.uniform1f(u.uShOn, this.shSize > 1 ? 1 : 0); return u; }
   render(cam, time) {
     const gl = this.gl, { cv } = this; this.resize(); const asp = cv.width / cv.height, camM = M4.chain(M4.T(cam.x, cam.y, cam.z), M4.RY(cam.yaw), M4.RX(cam.pitch), M4.RZ(cam.roll || 0)), V = M4.chain(M4.RZ(-(cam.roll || 0)), M4.RX(-cam.pitch), M4.RY(-cam.yaw), M4.T(-cam.x, -cam.y, -cam.z)), VP = this.VP = M4.mul(M4.persp(cam.fov, asp, .06, 280), V); this.camM = camM;
     gl.disable(gl.BLEND); gl.depthMask(true); if (this.shSize > 1) { if (this.farOK < 2) { this.farOK++; this.shadowPass(0, this.L, false); } this.nearL(cam); this.shadowPass(1, this.LN, true); }

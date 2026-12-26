@@ -30,17 +30,27 @@ WantedBy=multi-user.target
 
 Notlar: Port `PORT` değişkeninden okunur (yoksa 3000). Tek kopya çalıştır, odalar bellekte tutulur. HTTPS arkasında bağlantı kendiliğinden `wss` olur. `/saglik` adresi sunucunun ayakta olduğunu gösterir. Dosya değiştirince sunucuyu yeniden başlat.
 
+## Modlar ve haritalar
+Deathmatch, Takım Savaşı, Banka Soygunu, Öğlen Düellosu. Haritalar: Tozluk, Kartal İstasyonu, Kızıl Maden. Maç sonunda 1, 2, 3 ile harita oylanır.
+Özel odada odayı açan kişi mod, harita, süre, hedef, silah, dinamit ve bot sayısını seçer, oyuncu atabilir (oyun içinde Esc).
+Sohbet: Enter herkese, T takıma, V hazır mesajlar.
+
 ## Neyi nereden değiştirirsin
-- `game.js` en üst: `MOVE` (yürüme, koşma, zıplama), `WEP` (hasar, atış hızı, saçılma, tepme), `MODES` (hedef puan, bot sayısı), `MATCH` (maç süresi)
-- `world.js`: kasaba, merdivenler (`ladder`), doğuş noktaları. Bina eklersen `vol.js` içindeki ortam gölgesi eski yerleşime göre kalır.
+- `rules.js`: `WEP` (hasar, atış hızı, saçılma, tepme), `MODES` (hedef puan, bot sayısı, süre), `MAPS` (kasa, kaçış, düello yerleri), hazır mesajlar, maç akışı. Tarayıcı ve sunucu aynı dosyayı kullanır.
+- `game.js` en üst: `MOVE` (yürüme, koşma, zıplama). Hızı artırırsan `hakem.js` içindeki `move` sınırını da artır.
+- `world.js`: Tozluk ve ortak yapı parçaları, `maps.js`: diğer iki harita. Kutu değiştirince `node araclar/disa-aktar.js` çalıştır (gcc gerekir): sunucunun duvar verisi `haritalar.json` ve gölge hacimleri `vol.js` yeniden üretilir.
 - `actors.js`: karakter renkleri, silah tutuşları, yürüme ve düşme hareketleri
 - `ragdoll.js`: düşme fiziği (her silahın savurma gücü `makeCorpse` içinde)
-- `models.js`: karakter ve silah modelleri, `sounds.js`: silah sesleri, `audio.js`: diğer sesler ve menü müziği
+- `models.js`: karakter ve silah modelleri, `sounds.js`: ses kayıtları, `audio.js`: seslerin çalınması ve menü müziği
 
-## Ses kaynağı
-Silah sesleri: The Free Firearm Sound Library, kaydedenler Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. Lisans CC0 (telifsiz, ticari kullanım serbest).
-https://opengameart.org/content/the-free-firearm-sound-library
-Altıpatlar: Smith & Wesson 642 ve 1911. Çift altıpatlar: Smith & Wesson 642 ve Ruger Single Six. Winchester: Winchester Model 1894. Sharps: Springfield 1917. Çifte: Winchester Model 12. Dinamit, isabet ve düşme sesleri bu kayıtlardan yavaşlatılarak ve süzülerek hazırlandı.
+## Ses kaynakları
+- Silahlar: The Free Firearm Sound Library, kaydedenler Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. CC0. https://opengameart.org/content/the-free-firearm-sound-library
+  Altıpatlar: Smith & Wesson 642 ve 1911. Çift altıpatlar: Smith & Wesson 642 ve Ruger Single Six. Winchester: Winchester Model 1894. Sharps: Springfield 1917. Çifte: Winchester Model 12. Dinamit bu kayıtlardan yavaşlatılarak hazırlandı.
+- Tahta ve taş adımı, darbe, bıçak, çan, para, kasa: Kenney, Impact Sounds ve RPG Audio. CC0. https://kenney.nl
+- Fitil: Minetest Game, tnt modu (TumeniNodes, steveygos93, theneedle.tv, frankelmedico). CC0. https://github.com/minetest/minetest_game
+- Rüzgâr, kum adımı, karga: Moodist içindeki kayıtlar, Pixabay İçerik Lisansı veya CC0. https://github.com/remvze/moodist
+- Menü müziği oyunun kendisi tarafından üretilir.
 
-## Bilmen gereken
-İsabeti vuran oyuncunun tarayıcısı hesaplar; sunucu yalnızca mesajları dağıtır. Bu, nişanı gecikmeden etkilenmez yapar ama hileye karşı koruma sağlamaz. Büyük, herkese açık bir oyun için isabet kontrolünün sunucuya taşınması gerekir.
+## Hileye karşı
+Kendi sunucunda can, ölüm, puan, takım ve maç saatini `hakem.js` tutar. Her vuruşta atış hızı, mermi, silah, menzil, nişan yönü ve arada duvar olup olmadığı, her harekette hız, uçma ve duvar içi kontrol edilir. `node test/hile.js` bunları sınar, `HAKEM_LOG=1 node server.js` sayaçları yazar.
+Kapsamadığı şeyler: başkası yerine nişan alan programlar (aimbot), duvar arkasını gösteren programlar ve botları çalıştıran oyuncunun botlara müdahalesi.

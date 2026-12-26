@@ -1,7 +1,8 @@
 'use strict';
 /* ALTIPATLAR - ag katmani. Iki tasiyici, ayni arayuz:
    'room' = claude.ai artifact odasi, 'ws' = kendi sunucun (server.js).
-   join(ad) -> { me, list(): [{id,p}], set(durum), leave() } */
+   join(ad, mod, ayar) -> { me, list(): [{id,p}], set(durum), leave() }
+   ws odasinda srv=true: can, puan, mac saati sunucudan gelir (m, own, evs). */
 const Net = {
   kind: null, ready: false, status: 'baglaniyor', lobby: null, onchange: () => {},
   async init() {
@@ -23,11 +24,12 @@ const Net = {
     if (this.kind === 'room') for (const p of this.r.peers()) { const n = p.presence && p.presence.r; if (typeof n === 'string' && n) c[n] = (c[n] || 0) + 1; } return c;
   },
   total() { return this.kind === 'ws' ? this.n || 1 : this.kind === 'room' ? this.r.peers().filter(p => p.kind === 'viewer').length : 0; },
-  pick(mode, cap = 8) { const c = this.counts(); let best = null, bn = -1; for (let i = 1; i < 30; i++) { const n = c[mode + '-' + i] || 0; if (n < cap && n > bn) { bn = n; best = mode + '-' + i; } } return best; },
-  async join(name) {
+  pick(mode, cap = MODES[mode].cap) { const c = this.counts(); let best = null, bn = -1; for (let i = 1; i < 30; i++) { const n = c[mode + '-' + i] || 0; if (n < cap && n > bn) { bn = n; best = mode + '-' + i; } } return best; },
+  async join(name, mode, opt) {
     if (this.kind === 'ws') {
-      this.peers = new Map(); this.ws.send(JSON.stringify({ t: 'join', r: name })); this.in = true;
-      return { name, get me() { return Net.id; }, list: () => [...this.peers].map(([id, p]) => ({ id, p })), set: p => { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 60000) this.ws.send(JSON.stringify({ t: 'p', p })); }, leave: () => { this.in = false; this.peers = new Map(); if (this.ws.readyState === 1) this.ws.send('{"t":"leave"}'); }, ok: () => this.ready };
+      let cid = ''; try { cid = localStorage.getItem('alti-kimlik') || ''; if (!cid) localStorage.setItem('alti-kimlik', cid = Math.random().toString(36).slice(2, 14)); } catch {}
+      this.peers = new Map(); this.evq = []; this.own = null; this.m = null; this.say({ t: 'join', r: name, g: mode, o: opt, c: cid }); this.in = true;
+      return { name, srv: true, get me() { return Net.id; }, get m() { return Net.m; }, get own() { return Net.own; }, evs: () => { const q = this.evq; this.evq = []; return q; }, list: () => [...this.peers].map(([id, p]) => ({ id, p })), set: p => this.ws.bufferedAmount < 60000 && this.say({ t: 'p', p }), chat: o => this.say({ t: 'c', ...o }), setup: (g, o) => this.say({ t: 'opt', g, o }), kick: id => this.say({ t: 'kick', id }), leave: () => { this.in = false; this.peers = new Map(); this.say({ t: 'leave' }); }, ok: () => this.ready };
     }
     if (this.kind === 'room') {
       const q = await this.r.join(name); this.r.presence({ r: name }).catch(() => {}); let me = null;
@@ -39,14 +41,19 @@ const Net = {
     }
     throw new Error('yok');
   },
+  say(o) { if (this.ws.readyState !== 1) return false; this.ws.send(JSON.stringify(o)); return true; },
   initWS() {
     return new Promise(res => {
-      const go = () => {
+      setInterval(() => { if (this.in) this.say({ t: 'ping', n: performance.now() }); }, 2500); const go = () => {
         const w = this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
         w.onmessage = e => {
           let m; try { m = JSON.parse(e.data); } catch { return; }
           if (m.t === 'hi') { this.id = m.id; this.kind = 'ws'; this.ready = true; this.status = 'hazir'; res(); this.onchange(); }
-          else if (m.t === 's' && this.in) { for (const [id, p] of m.l || []) if (id !== this.id) this.peers.set(id, p); for (const id of m.x || []) this.peers.delete(id); }
+          else if (m.t === 's' && this.in) { for (const [id, p] of m.l || []) if (id !== this.id) this.peers.set(id, p); for (const id of m.x || []) this.peers.delete(id); if (m.v) for (const v of m.v) this.evq.push(v); if (m.y) this.own = m.y; if (m.m) { m.m.at = performance.now(); this.m = m.m; } }
+          else if (m.t === 'pos' && this.in) this.evq.push([this.id, [0, 'fix', m.li, ...m.p]]);
+          else if (m.t === 'c' && this.in && this.onchat) this.onchat(m);
+          else if (m.t === 'pong') this.rtt = performance.now() - m.n;
+          else if (m.t === 'kicked') { this.in = false; if (this.onkick) this.onkick(m.hile); }
           else if (m.t === 'full') { this.in = false; if (this.onfull) this.onfull(); }
           else if (m.t === 'lobby') { this.lobby = m.rooms; this.n = m.n; this.onchange(); }
         };

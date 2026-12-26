@@ -1,5 +1,5 @@
 'use strict';
-/* ALTIPATLAR - silah sesleri gercek kayittir (sounds.js); adim, ruzgar, arayuz sesleri sentezlenir */
+/* ALTIPATLAR - silah sesleri gercek kayittir (sounds.js); yalniz menu muzigi sentezlenir */
 const Snd = {
   ctx: null, vol: .7, ear: { x: 0, y: 0, z: 0, yaw: 0 }, music: null,
   start() {
@@ -12,7 +12,9 @@ const Snd = {
     for (let k = 0; k < 2; k++) { const v = ir.getChannelData(k); let lp = 0; for (let i = 0; i < len; i++) { const t = i / c.sampleRate; lp += ((Math.random() * 2 - 1) - lp) * .35; let e = Math.exp(-t * 4.2) * .5; for (const q of [.16 + k * .03, .37 - k * .04, .62]) e += t > q ? Math.exp(-(t - q) * 22) * .7 * Math.exp(-q * 2) : 0; v[i] = lp * e; } }
     this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .55; this.rev.connect(rg); rg.connect(this.out);
     this.load();
-    const w = c.createBufferSource(); w.buffer = n; w.loop = true; w.playbackRate.value = .5; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = .8; const g = c.createGain(); g.gain.value = .022; const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = .13; lg.gain.value = 190; l.connect(lg); lg.connect(f.frequency); l.start(); w.connect(f); f.connect(g); g.connect(this.out); w.start();
+    // ortam: gercek ruzgar kaydi ve arada karga; cozulunce baslar
+    const go = () => { if (!this.buf.wind) return setTimeout(go, 300); const w = c.createBufferSource(), g = c.createGain(); w.buffer = this.buf.wind; w.loop = true; g.gain.value = 0; g.gain.linearRampToValueAtTime(.10, c.currentTime + 4); w.connect(g); g.connect(this.out); w.start(); }; go();
+    setInterval(() => { if (G.state === 'play' && Math.random() < .28) { const a = rnd(TAU), e = this.ear; this.rec('crow' + (Math.random() * 2 | 0), [e.x + Math.cos(a) * 26, e.y + 9, e.z + Math.sin(a) * 26], .7, { rev: .15, fall: .5 }); } }, 11000);
   },
   /* gercek kayitlar: ilk etkilesimde cozulur */
   load() { this.buf = {}; for (const k in SFX) { const s = atob(SFX[k]), d = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); this.ctx.decodeAudioData(d.buffer).then(b => { this.buf[k] = b; }, () => {}); } },
@@ -25,28 +27,24 @@ const Snd = {
     if (pos) { const e = this.ear, dx = pos[0] - e.x, dy = pos[1] - e.y, dz = pos[2] - e.z, d = Math.hypot(dx, dy, dz); v *= 1 / (1 + (d * d * .0045 + d * .05) * fall); if (v < .004) return null; pan = d > .5 ? clamp((dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / d, -1, 1) * .8 : 0; }
     g.gain.value = v; const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.out); if (rev) { const r = c.createGain(); r.gain.value = rev; p.connect(r); r.connect(this.rev); } return g;
   },
-  nz(b, t, dur, f0, f1, vol, type = 'lowpass', q = .7) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(f); f.connect(g); g.connect(b); s.start(t, Math.random() * .8); s.stop(t + dur + .02); },
-  tone(b, t, dur, f0, f1, vol, type = 'sine') { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(g); g.connect(b); o.start(t); o.stop(t + dur + .02); },
-  play(name, pos, vol = 1) {
+  play(name, pos, vol = 1, sf) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const R = { cock: ['cock', .85], shell: ['shell', .9], click: ['click', .7], close: ['close', 1], ham: ['ham', .8], stab: ['stab', 1.2] }[name];
-    if (CLS.includes(name) || name === 'colt') return this.gun(name, pos, vol); if (name === 'boom') return this.rec('boom', pos, vol * 1.7, { rev: .1, fall: .12 }); if (name === 'ric') return this.rec(this.many('crack'), pos, vol * 1.3, { rev: .12 }); if (name === 'hitB' || name === 'hitH' || name === 'fall') return this.rec(this.many(name), pos, vol * 1.25, { fall: .7 }); if (name === 'step' && this.buf && this.buf.step0) return this.rec(this.many('step'), pos, vol * .8, { fall: 1.6, rate: rnd(.9, 1.1) }); if (name === 'land' && this.buf && this.buf.step0) { this.rec(this.many('step'), pos, vol * 1.3, { rate: .72 }); this.rec(this.many('fall'), pos, vol * .5); return; } if (R) return this.rec(R[0], pos, R[1] * vol, { fall: 2 });
-    const t = c.currentTime + .002, b = this.bus(pos, vol, name === 'bell' ? 1 : 0); if (!b) return; const N = (...a) => this.nz(b, ...a), T = (...a) => this.tone(b, ...a);
+    if (CLS.includes(name) || name === 'colt') return this.gun(name, pos, vol); if (name === 'boom') return this.rec('boom', pos, vol * 1.7, { rev: .1, fall: .12 }); if (name === 'ric') return this.rec(this.many('crack'), pos, vol * 1.3, { rev: .12 });
+    const r = (k, v, o) => this.rec(k, pos, vol * v, o); if (R && name !== 'stab') return r(R[0], R[1], { fall: 2 });
     switch (name) {
-      case 'knife': N(t, .16, 900, 3600, .4, 'bandpass', 1.6); break;
-      case 'hit': N(t, .05, 2400, 1500, .5, 'bandpass', 3); T(t, .05, 240, 120, .3); break;
-      case 'head': N(t, .06, 3400, 1800, .7, 'bandpass', 3); T(t, .16, 1900, 1860, .16, 'triangle'); break;
-      case 'kill': T(t, .22, 120, 46, 1); T(t + .02, .10, 620, 620, .22, 'triangle'); T(t + .09, .20, 930, 930, .22, 'triangle'); break;
-      case 'streak': [392, 494, 587, 784].forEach((f, i) => T(t + i * .07, .3, f, f, .26, 'triangle')); break;
-      case 'hurt': N(t, .12, 700, 180, .9); T(t, .16, 130, 52, 1); break;
-      case 'jump': N(t, .12, 420, 700, .16, 'bandpass', 1); break;
-      case 'rung': N(t, .06, 520, 300, .4, 'bandpass', 3); T(t, .06, 180, 130, .12); break;
-      case 'land': N(t, .1, 520, 140, .4); break;
-      case 'step': N(t, .07, rnd(700, 1100), 220, .5); N(t + .035, .06, 2400, 1200, .16, 'bandpass', 1); T(t, .05, 110, 60, .4); break;
-      case 'fuse': N(t, .5, 5200, 6500, .12, 'bandpass', 2); break;
-      case 'die': N(t, .24, 640, 120, .5); break;
-      case 'spawn': T(t, .18, 330, 495, .18, 'triangle'); break;
-      case 'bell': for (const [f, a] of [[392, .5], [784, .26], [1059, .2], [1570, .12]]) T(t, 2.4, f, f * .995, a); break;
-      case 'ui': N(t, .02, 2400, 2000, .3, 'bandpass', 4); break;
+      case 'hitB': r(this.many('hitB'), 1); return r(this.many('punch'), .85, { fall: .7 });
+      case 'hitH': r(this.many('hitH'), 1.1); r(this.many('punch'), .8); return r('tick', .5, { rate: 1.5 });
+      case 'step': return r(this.many('step' + (sf || 'S')), { S: .62, W: .8, T: .75 }[sf || 'S'], { fall: 1.6, rate: rnd(.92, 1.08) });
+      case 'land': r('land', .75); return r(this.many('step' + (sf || 'S')), .8, { rate: .85 });
+      case 'fall': return r(this.many('fall'), 1.05, { fall: .7 });
+      case 'rung': return r(this.many('rung'), .55, { fall: 1.6 });
+      case 'jump': return r('jump', .35);
+      case 'knife': return r(this.many('slash'), .6); case 'slash': return r('slash0', .4);
+      case 'stab': return r('stab', 1.1); case 'hurt': return r('hurt', .9);
+      case 'hit': return r('tick', .75, { rate: 1.25 }); case 'head': r('tick', .7, { rate: 1.3 }); return r('tink', .5, { rate: 1.2 });
+      case 'kill': r('punch0', .8, { rate: .8 }); return r('ding', .42); case 'streak': r('ding', .4, { rate: 1.25 }); return r('ding', .4, { rate: 1.5, at: .11 });
+      case 'bell': return r('bell', .9, { rev: .35, fall: .3 }); case 'spawn': return r('holster', .5); case 'draw': return r('draw', .6);
+      case 'coin': return r('coin', .7); case 'vault': return r('vault', .9, { rev: .1, fall: .3 }); case 'drill': return r('drill', .7, { fall: .6 }); case 'fuse': return r('fuse', .5, { fall: 1.2 }); case 'ui': case 'tick': return r('tick', .5);
     }
   },
   /* menu muzigi: karplus-strong tel, ozgun tema */

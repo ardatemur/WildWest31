@@ -1,9 +1,9 @@
 'use strict';
 /* ALTIPATLAR sunucusu - bagimliligi yok. Calistir: node server.js  (PORT ortam degiskeni desteklenir) */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
-const PORT = process.env.PORT || 3000, DIR = __dirname, MAX_ROOM = 10, MAX_MSG = 8192, TICK = 42;
+const PORT = process.env.PORT || 3000, DIR = __dirname, MAX_MSG = 8192, TICK = 42;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-const FILES = new Set(['/index.html', '/models.js', '/vol.js', '/actors.js', '/ragdoll.js', '/sounds.js', '/engine.js', '/world.js', '/audio.js', '/net.js', '/game.js', '/ui.js']);
+const FILES = new Set(['/index.html', '/rules.js', '/maps.js', '/models.js', '/vol.js', '/actors.js', '/ragdoll.js', '/sounds.js', '/engine.js', '/world.js', '/audio.js', '/net.js', '/game.js', '/ui.js']);
 
 /* dosyalar bir kez okunur ve sikistirilir; degisiklikten sonra sunucuyu yeniden baslat */
 const CACHE = new Map();
@@ -19,6 +19,7 @@ const server = http.createServer((q, s) => {
   const gz = /\bgzip\b/.test(q.headers['accept-encoding'] || ''), d = gz ? f.gz : f.raw; if (gz) h['Content-Encoding'] = 'gzip'; h['Content-Length'] = d.length; s.writeHead(200, h); if (q.method !== 'HEAD') sent += d.length; s.end(q.method === 'HEAD' ? undefined : d);
 });
 
+const { Room, MAX_ROOM } = require('./hakem.js'), { MODES, Rules } = require('./rules.js');
 const TAIL = Buffer.from([0, 0, 255, 255]);
 const clients = new Map(), rooms = new Map();
 let sent = 0; // giden bayt (/saglik gosterir)
@@ -32,36 +33,32 @@ function pump(c) {
   c.def.flush(zlib.constants.Z_SYNC_FLUSH, () => { const o = Buffer.concat(c.out); c.out = []; c.busy = false; if (!c.sock.destroyed) { frame(c, o.subarray(0, o.length - 4), 0xC1); pump(c); } });
 }
 function send(c, o) {
-  if (c.sock.destroyed || c.sock.writableLength > 262144 || c.q.length > 60) return; const d = Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)); if (c.def) { c.q.push(d); pump(c); } else frame(c, d, 0x81);
+  if (c.sock.destroyed) return; if (c.sock.writableLength > 1e6 || c.q.length > 400) return c.sock.destroy(); /* cok geride kalan baglanti: olay kaybetmektense kopar */ const d = Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)); if (c.def) { c.q.push(d); pump(c); } else frame(c, d, 0x81);
 }
-function leave(c) {
-  const r = rooms.get(c.room); c.room = null; c.p = null; if (!r) return; r.set.delete(c); r.gone.push(c.id); if (!r.set.size) rooms.delete(r.name); lobby();
-}
+function leave(c) { const r = c.room; if (!r) return; r.del(c); if (!r.set.size) rooms.delete(r.name); lobby(); }
 let lobbyT = null;
-function lobby() { if (lobbyT) return; lobbyT = setTimeout(() => { lobbyT = null; const o = {}; for (const r of rooms.values()) if (!r.name.startsWith('oz-')) o[r.name] = r.set.size; const m = JSON.stringify({ t: 'lobby', rooms: o, n: clients.size }); for (const c of clients.values()) send(c, m); }, 250); }
+function lobby() { if (lobbyT) return; lobbyT = setTimeout(() => { lobbyT = null; const o = {}; for (const r of rooms.values()) if (!r.priv) o[r.name] = r.set.size; const m = JSON.stringify({ t: 'lobby', rooms: o, n: clients.size }); for (const c of clients.values()) send(c, m); }, 400); }
 function onMsg(c, txt) {
   const now = Date.now(); if (now - c.win > 1000) { c.win = now; c.cnt = 0; } if (++c.cnt > 90) return;
   let m; try { m = JSON.parse(txt); } catch { return; }
-  if (!m || typeof m !== 'object') return;
-  if (m.t === 'join' && typeof m.r === 'string' && /^[a-z0-9][a-z0-9_.-]{0,47}$/.test(m.r)) {
-    if (c.room) leave(c); let r = rooms.get(m.r); if (!r) rooms.set(m.r, r = { name: m.r, set: new Set(), gone: [], dirty: new Set() }); if (r.set.size >= MAX_ROOM) return send(c, { t: 'full' });
-    r.set.add(c); c.room = m.r; send(c, { t: 's', l: [...r.set].filter(x => x !== c && x.p).map(x => [x.id, x.p]) }); lobby();
-  } else if (m.t === 'leave') { if (c.room) leave(c); }
-  else if (m.t === 'p' && c.room && m.p && typeof m.p === 'object') { c.p = m.p; rooms.get(c.room).dirty.add(c); }
+  if (!m || typeof m !== 'object') return; const r = c.room;
+  if (m.t === 'p') { if (r && m.p && typeof m.p === 'object') { r.packet(c, m.p, now); if (c.kick) { send(c, { t: 'kicked', hile: 1 }); leave(c); c.kick = false; } } }
+  else if (m.t === 'join' && typeof m.r === 'string' && /^(oz-[a-z0-9]{1,12}|(ffa|tdm|soygun|duello)-[0-9]{1,3})$/.test(m.r)) {
+    if (r) leave(c); c.cid = typeof m.c === 'string' ? m.c.slice(0, 24) : ''; let q = rooms.get(m.r); if (q && c.cid && q.ban.has(c.cid)) return send(c, { t: 'kicked' });
+    if (!q) rooms.set(m.r, q = new Room(m.r, m.g, m.o, now)); if (q.set.size >= (q.priv ? MAX_ROOM : MODES[q.m.g].cap)) return send(c, { t: 'full' }); q.add(c); lobby();
+  } else if (m.t === 'leave') { if (r) leave(c); }
+  else if (r && m.t === 'c') r.chat(c, m, now); else if (r && m.t === 'opt') r.setup(c, m); else if (r && m.t === 'kick') { r.kick(c, m.id); lobby(); }
+  else if (m.t === 'ping') send(c, { t: 'pong', n: Rules.num(m.n, 0, 1e13) });
 }
-setInterval(() => {
-  for (const r of rooms.values()) {
-    if (!r.dirty.size && !r.gone.length) continue; const l = [...r.dirty].filter(c => c.p && r.set.has(c)).map(c => [c.id, JSON.stringify([c.id, c.p])]), x = r.gone.length ? ',"x":' + JSON.stringify(r.gone) : ''; r.dirty.clear(); r.gone = [];
-    for (const c of r.set) { const o = l.filter(q => q[0] !== c.id); if (o.length || x) send(c, '{"t":"s","l":[' + o.map(q => q[1]).join(',') + ']' + x + '}'); } // kendi verisi geri gonderilmez
-  }
-}, TICK);
+let last = Date.now();
+setInterval(() => { const now = Date.now(), dt = Math.min(.5, (now - last) / 1000); last = now; for (const r of rooms.values()) { try { r.tick(dt, now); r.flush(now); } catch (e) { console.error('oda', r.name, e); } } }, TICK);
 setInterval(() => { for (const c of clients.values()) { if (Date.now() - c.seen > 45000) c.sock.destroy(); else if (!c.sock.destroyed) c.sock.write(Buffer.from([0x89, 0])); } }, 15000);
 
 server.on('upgrade', (q, sock) => {
   const key = q.headers['sec-websocket-key']; if (q.url !== '/ws' || !key) return sock.destroy();
   const pmd = /permessage-deflate/.test(q.headers['sec-websocket-extensions'] || '');
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + (pmd ? '\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover' : '') + '\r\n\r\n');
-  sock.setNoDelay(true); const c = { id: crypto.randomBytes(5).toString('hex'), sock, room: null, p: null, win: 0, cnt: 0, seen: Date.now(), q: [], out: [], busy: false, def: null }; if (pmd) { c.def = zlib.createDeflateRaw({ level: 4, memLevel: 8 }); c.def.on('data', d => c.out.push(d)); c.def.on('error', () => sock.destroy()); } clients.set(c.id, c); let rsv = false; let buf = Buffer.alloc(0), parts = [];
+  sock.setNoDelay(true); const c = { id: crypto.randomBytes(5).toString('hex'), sock, room: null, priv: [], send: null, win: 0, cnt: 0, seen: Date.now(), q: [], out: [], busy: false, def: null }; c.send = o => send(c, o); if (pmd) { c.def = zlib.createDeflateRaw({ level: 4, memLevel: 8 }); c.def.on('data', d => c.out.push(d)); c.def.on('error', () => sock.destroy()); } clients.set(c.id, c); let rsv = false; let buf = Buffer.alloc(0), parts = [];
   sock.on('data', d => {
     c.seen = Date.now(); buf = buf.length ? Buffer.concat([buf, d]) : d;
     for (;;) {
