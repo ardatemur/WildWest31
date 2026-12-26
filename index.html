@@ -75,6 +75,7 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
 .tag{position:absolute;left:0;top:0;text-align:center;font-size:16px;line-height:1.1;white-space:nowrap;will-change:transform}.tag i{display:block;height:4px;width:54px;margin:2px auto 0;background:rgba(0,0,0,.5)}.tag i u{display:block;height:100%;background:currentColor}
 .dmg{position:absolute;left:0;top:0;font:400 24px/1 var(--slab)}
 #dead{position:absolute;left:50%;top:64%;transform:translateX(-50%);background:rgba(14,42,46,.88);padding:14px 26px;text-align:center;font-size:20px}#dead b{font:400 28px/1.15 var(--slab);display:block}
+#lob{position:absolute;left:50%;top:104px;transform:translateX(-50%);background:rgba(14,42,46,.9);padding:12px 24px;text-align:center;font-size:19px;white-space:nowrap}#lob b{display:block;font:400 26px/1.2 var(--slab);color:var(--sun)}
 #board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,94vw);background:rgba(14,42,46,.95);padding:18px 20px;font-size:19px;text-shadow:none;max-height:88vh;overflow:hidden}
 #board h2{font:400 34px/1.1 var(--slab);margin:0 0 2px;color:var(--sun)}#board p{margin:0 0 10px;font-weight:500;color:#bfe3df}
 #board table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#board th{text-align:right;color:var(--sky);font-weight:600;padding:4px 10px}#board td{text-align:right;padding:6px 10px;border-top:2px solid var(--ink)}#board tr>:first-child{text-align:left}#board tbody tr{background:var(--ink2)}#board tr.t0{background:#1d4f6c}#board tr.t1{background:#7c2719}#board tr.me{background:var(--sun);color:#2a1503}
@@ -112,13 +113,13 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
   <div id="hp"><div id="dy"><span>Dinamit [G]</span><s><u></u></s></div><b>100</b><i><u></u></i></div>
   <div id="spd"><i><u></u></i></div>
   <div id="gun"><div style="text-align:right"><b></b><br><span></span></div><svg viewBox="-52 -52 104 104" id="cyl"></svg><div id="slots"></div></div>
-  <div id="dead" hidden></div><div id="board" hidden></div>
+  <div id="lob" hidden></div><div id="dead" hidden></div><div id="board" hidden></div>
 </div>
 <div id="wait" hidden>Kasabaya giriliyor…</div>
 
 <div class="dlg" id="pause" hidden><div>
   <h2>Mola</h2><p id="room" style="margin:0;font-weight:500"></p>
-  <button id="go2">Devam et</button>
+  <button id="go2">Devam et</button><button id="inv2" hidden>Daveti kopyala</button>
   <div class="cards" id="cards2" role="group" aria-label="Ana silah, sonraki doğuşta geçerli"></div>
   <p style="margin:0;font-weight:500;color:#bfe3df">Silah değişikliği bir sonraki doğuşunda geçerli olur.</p>
   <div class="two"><button id="opt2">Ayarlar ve tuşlar</button><button id="quit">Menüye dön</button></div>
@@ -145,7 +146,7 @@ input[type=range]{width:100%;accent-color:var(--sun);height:32px}select,input[ty
 </div></div>
 
 <div class="dlg" id="prvd" hidden><div>
-  <h2>Özel oda</h2><p style="margin:0;font-weight:500">Aynı kodu yazan herkes aynı odaya girer. Boş kalan yerleri botlar doldurur.</p>
+  <h2>Özel oda</h2><p style="margin:0;font-weight:500">Aynı kodu yazan herkes aynı odaya girer. Özel odada bot olmaz, modu odayı ilk açan belirler.</p>
   <label class="f">Oda kodu<input type="text" id="code" maxlength="12" autocomplete="off" spellcheck="false"></label>
   <div class="two"><button id="prvx">Vazgeç</button><button id="prvg" style="background:var(--sun);color:#2a1503">Odaya gir</button></div>
 </div></div>

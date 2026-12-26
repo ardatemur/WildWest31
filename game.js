@@ -241,7 +241,7 @@ function scores() { const t = [0, 0]; for (const e of G.ents.values()) t[e.team]
 function ranked() { return [...G.ents.values()].sort((a, b) => b.s - a.s || b.k - a.k || a.d - b.d); }
 function newMatch(id, r = MATCH) { G.m = { i: id, r, ph: 0, w: '' }; for (const e of G.ents.values()) if (e.own) { Object.assign(e, { k: 0, d: 0, s: 0, streak: 0, nem: null, alive: false, respawn: e === G.me ? .05 : rnd(.05, .8), dyn: 0 }); } G.nades = []; if (G.state === 'play') { UI.round(); Snd.play('bell', null, .5); } }
 function hostTick() {
-  const all = [...G.ents.values()], hum = all.filter(e => !e.bot), bots = all.filter(e => e.bot && e.own), want = Math.max(0, (G.room ? MODES[G.mode].fill : 8) - hum.length);
+  const all = [...G.ents.values()], hum = all.filter(e => !e.bot), bots = all.filter(e => e.bot && e.own), want = priv() ? 0 : Math.max(0, (G.room ? MODES[G.mode].fill : 8) - hum.length); if (priv() && hum.length < 2 && !G.m.ph) G.m.r = MATCH; // ozel oda: bot yok, tek kisiyken sure akmaz
   if (bots.length < want) { const o = G.orphans.shift(); addBot(o); } else if (bots.length > want) { const n = [0, 0]; for (const e of all) n[e.team]++; const big = n[0] > n[1] ? 0 : 1; const b = bots.find(e => e.team === big) || bots[0]; G.ents.delete(b.gid); }
   if (G.mode === 'tdm') { const n = [0, 0]; for (const e of G.ents.values()) n[e.team]++; if (Math.abs(n[0] - n[1]) > 1) { const b = [...G.ents.values()].find(e => e.bot && e.own && e.team === (n[0] > n[1] ? 0 : 1)); if (b) { b.team ^= 1; b.alive = false; b.respawn = 1; } } }
   if (!G.m.ph) { const g = MODES[G.mode].goal, t = scores(), top = ranked()[0], done = G.mode === 'tdm' ? Math.max(...t) >= g : top && top.s >= g; if (done || G.m.r <= 0) { G.m.ph = 1; G.m.r = BREAK; G.m.w = G.mode === 'tdm' ? (t[0] === t[1] ? 'Berabere' : TEAM[t[0] > t[1] ? 0 : 1] + ' kazandı') : (top ? top.name : '?') + ' kazandı'; } }
@@ -251,7 +251,7 @@ function hostTick() {
 /* ---- cevrimici esitleme ---- */
 function pack() {
   const E = []; for (const e of G.ents.values()) if (e.own) E.push([e.idx, r2(e.x), r2(e.y), r2(e.z), Math.round(e.yaw % TAU * 1000), Math.round(e.pitch * 1000), (e.alive ? 1 : 0) | (e.low ? 2 : 0) | (e.ground ? 4 : 0) | (e.prot > 0 ? 8 : 0) | (e.sprint ? 16 : 0) | (e.rel > 0 ? 32 : 0) | (e.ads ? 64 : 0), Math.round(e.hp), e.slot, e.cls, e.k, e.d, e.s, e.streak, e.team, e.look, e.name]);
-  G.out = G.out.filter(o => G.now - o.t < 1.6).slice(-46); let x = G.out.map(o => o.ev); const p = { t: Math.round(performance.now()), j: G.join, h: G.host ? 1 : 0, e: E, x, m: G.host ? { ...G.m, r: r2(G.m.r) } : null }; while (x.length > 4 && JSON.stringify(p).length > 3500) p.x = x = x.slice(3); return p;
+  G.out = G.out.filter(o => G.now - o.t < 1.6).slice(-46); let x = G.out.map(o => o.ev); const p = { t: Math.round(performance.now()), j: G.join, h: G.host ? 1 : 0, e: E, x, m: G.host ? { ...G.m, r: r2(G.m.r), g: G.mode } : null }; while (x.length > 4 && JSON.stringify(p).length > 3500) p.x = x = x.slice(3); return p;
 }
 function pull() {
   const list = G.room.list(), ids = new Set(), hosts = []; let low = [G.join, G.peer];
@@ -260,7 +260,7 @@ function pull() {
     const j = num(p.j, 0, 1e14); if (p.h) hosts.push([j, id, p.m]); if (j < low[0] || j === low[0] && id < low[1]) low = [j, id]; s.h = !!p.h; if (s.last === p) continue; s.last = p;
     const now = performance.now(), off = now - num(p.t, 0, 1e13); s.off = off < s.off ? off : s.off + Math.min(.6, (off - s.off) * .02); const at = num(p.t, 0, 1e13) + s.off, have = new Set();
     for (const a of p.e.slice(0, 12)) {
-      if (!Array.isArray(a)) continue; const idx = num(a[0], 0, 20) | 0; let e = G.ents.get(id + ':' + idx); const fresh = !e; if (fresh) e = mkEnt(id, idx, {}); have.add(idx); const fl = num(a[6], 0, 255) | 0, x = num(a[1], -60, 60), y = num(a[2], -5, 60), z = num(a[3], -60, 60), was = e.alive;
+      if (!Array.isArray(a)) continue; const idx = num(a[0], 0, 20) | 0; let e = G.ents.get(id + ':' + idx); const fresh = !e; if (fresh) { e = mkEnt(id, idx, {}); if (!idx && G.state === 'play') UI.note(String(a[16] || '?').slice(0, 16) + ' kasabaya geldi'); } have.add(idx); const fl = num(a[6], 0, 255) | 0, x = num(a[1], -60, 60), y = num(a[2], -5, 60), z = num(a[3], -60, 60), was = e.alive;
       e.alive = !!(fl & 1); if (e.alive && !was) { e.buf = []; e.deadT = 0; } e.low = !!(fl & 2); e.h = e.low ? MOVE.low : MOVE.stand; e.ground = !!(fl & 4); e.prot = fl & 8 ? 1 : 0; e.sprint = !!(fl & 16); e.relR = !!(fl & 32); e.ads = !!(fl & 64);
       e.hp = num(a[7], 0, 100); e.slot = num(a[8], 0, 2) | 0; e.cls = num(a[9], 0, 3) | 0; e.k = num(a[10], 0, 999); e.d = num(a[11], 0, 999); e.s = num(a[12], 0, 1e5); e.streak = num(a[13], 0, 999); e.team = num(a[14], 0, 1) | 0; e.look = num(a[15], 0, 7) | 0; e.name = String(a[16] || '?').slice(0, 16);
       const L = e.buf[e.buf.length - 1]; e.buf.push({ t: at, x, y, z, yaw: num(a[4]) / 1000, pitch: num(a[5]) / 1000 }); if (e.buf.length > 24) e.buf.shift(); if (L && at > L.t) { const q = 1000 / (at - L.t); e.vx = clamp((x - L.x) * q, -12, 12); e.vz = clamp((z - L.z) * q, -12, 12); e.vy = clamp((y - L.y) * q, -40, 30); } if (fresh || !L) { e.rx = x; e.ry = y; e.rz = z; }
@@ -270,7 +270,7 @@ function pull() {
   }
   for (const [id] of G.seen) if (!ids.has(id)) { G.seen.delete(id); for (const e of [...G.ents.values()]) if (e.peer === id) { if (e.bot) G.orphans.push({ name: e.name, team: e.team, look: e.look, cls: e.cls, k: e.k, d: e.d, s: e.s }); else UI.note(e.name + ' kasabadan ayrıldı'); G.ents.delete(e.gid); } }
   hosts.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)); const H = hosts[0];
-  if (H) { G.hostGone = 0; if (G.host && (H[0] < G.join || H[0] === G.join && H[1] < G.peer)) { G.host = false; for (const e of [...G.ents.values()]) if (e.own && e.bot) G.ents.delete(e.gid); } if (!G.host && H[2]) { const m = H[2], i = num(m.i, 0, 1e7); if (i !== G.m.i) newMatch(i, num(m.r, 0, MATCH)); const ph = num(m.ph, 0, 1); if (ph && !G.m.ph) { G.m.ph = 1; UI.end(); } G.m.ph = ph; G.m.w = String(m.w || '').slice(0, 40); if (Math.abs(G.m.r - num(m.r, 0, 999)) > .7) G.m.r = num(m.r, 0, 999); } }
+  if (H) { G.hostGone = 0; if (G.host && (H[0] < G.join || H[0] === G.join && H[1] < G.peer)) { G.host = false; for (const e of [...G.ents.values()]) if (e.own && e.bot) G.ents.delete(e.gid); } if (!G.host && H[2]) { const m = H[2], i = num(m.i, 0, 1e7); if ((m.g === 'ffa' || m.g === 'tdm') && m.g !== G.mode && priv()) { G.mode = m.g; UI.clear(); if (G.me) G.me.team = freeTeam(G.me); UI.toast('Bu odada mod: ' + MODES[G.mode].n); } if (i !== G.m.i) newMatch(i, num(m.r, 0, MATCH)); const ph = num(m.ph, 0, 1); if (ph && !G.m.ph) { G.m.ph = 1; UI.end(); } G.m.ph = ph; G.m.w = String(m.w || '').slice(0, 40); if (Math.abs(G.m.r - num(m.r, 0, 999)) > .7) G.m.r = num(m.r, 0, 999); } }
   else if (!G.host) { G.hostGone = (G.hostGone || 0) + 1 / 60; if (G.hostGone > 1.3 && low[1] === G.peer) { G.host = true; G.orphans = G.orphans.slice(-12); } }
 }
 function interp(e) {
@@ -280,15 +280,18 @@ function interp(e) {
 }
 
 /* ---- baslat / cik ---- */
+const priv = () => !!(G.room && G.room.name.startsWith('oz-'));
 async function play(mode, roomName) {
   leave(true); G.mode = mode; G.state = 'join'; G.ents.clear(); G.seen.clear(); G.orphans = []; G.out = []; G.parts = []; G.nades = []; G.hats = []; G.drops = []; G.corpses = []; G.decals = []; G.tracers = []; G.m = { i: 1 + rnd(9e5) | 0, r: MATCH, ph: 0, w: '' }; G.host = !roomName; G.peer = 'ben'; G.join = Date.now(); G.hostGone = 0; const tk = G.tk = {}; UI.screen('join');
   if (roomName) {
     let r; try { r = await Net.join(roomName); } catch { if (G.tk === tk) { G.state = 'menu'; UI.screen('menu'); UI.toast('Odaya bağlanılamadı. Birkaç saniye sonra yeniden dene ya da botlarla oyna.'); } return; }
     if (G.tk !== tk) { r.leave(); return; } for (let i = 0; i < 40 && !r.me; i++) await new Promise(q => setTimeout(q, 80)); if (G.tk !== tk) { r.leave(); return; } G.room = r; G.peer = r.me || 'p' + (Math.random() * 1e9 | 0); const t0 = performance.now(); while (performance.now() - t0 < 1500) { await new Promise(q => setTimeout(q, 60)); if (G.tk !== tk) return; pull(); if (G.seen.size && !G.host && [...G.seen.values()].some(s => s.h) && performance.now() - t0 > 500) break; } G.hostGone = 9;
   }
-  const n = [0, 0], h = [0, 0]; for (const e of G.ents.values()) { n[e.team]++; if (!e.bot) h[e.team]++; } const team = h[0] !== h[1] ? (h[0] < h[1] ? 0 : 1) : n[0] <= n[1] ? 0 : 1;
+  const team = freeTeam();
   G.me = mkEnt(G.peer, 0, { own: true, bot: false, name: (S.nick || 'Yabancı').slice(0, 14), team, look: rnd(8) | 0, cls: S.cls }); G.I = { x: 0, z: 0 }; spawn(G.me); G.state = 'play'; UI.screen('game'); UI.round(); Snd.play('bell', null, .5); if (!roomName) for (let i = 0; i < 7; i++) addBot();
 }
+/* insanlari taraflara esit dagit */
+function freeTeam(self) { const n = [0, 0], h = [0, 0]; for (const e of G.ents.values()) if (e !== self) { n[e.team]++; if (!e.bot) h[e.team]++; } return h[0] !== h[1] ? (h[0] < h[1] ? 0 : 1) : n[0] <= n[1] ? 0 : 1; }
 function leave(silent) { if (G.room) { G.room.leave(); G.room = null; } G.tk = null; if (!silent) { G.state = 'menu'; G.me = null; G.ents.clear(); G.nades = []; UI.screen('menu'); } }
 
 /* ---- oyun dongusu ---- */
@@ -395,5 +398,6 @@ function boot() {
   R = new Renderer(document.getElementById('gl')); buildWorld(R); Nav.build(); setGfx(); volume();
   document.addEventListener('visibilitychange', () => { // gizli sekme: odadan cekil, donunce geri gel
     if (!G.room || G.state !== 'play') return; if (document.hidden) { G.host = false; for (const e of [...G.ents.values()]) if (e.own && e.bot) G.ents.delete(e.gid); G.me.alive = false; G.me.respawn = .4; G.room.set({ e: [], x: [], h: 0, m: null, a: 1 }); } else { G.hostGone = 0; G.out = []; G.room.set({ a: null }); } });
+  Net.onfull = () => { leave(); UI.toast('Bu oda dolu (en çok 10 kişi). Başka bir kod dene.'); };
   Net.ondrop = () => { if (G.room) { leave(); UI.toast('Bağlantı koptu, menüye döndün.'); } }; lastT = performance.now(); requestAnimationFrame(frame);
 }

@@ -15,6 +15,8 @@ const Net = {
     } catch (e) { this.status = 'yok'; }
     this.onchange();
   },
+  /* baglanti hazir olana kadar bekler; true = hazir */
+  wait(ms) { return new Promise(res => { const t0 = Date.now(), f = () => { if (this.kind && this.ready) res(true); else if (this.status === 'yok' || Date.now() - t0 > ms) res(false); else setTimeout(f, 120); }; f(); }); },
   /* oda adi -> oyuncu sayisi */
   counts() {
     const c = {}; if (this.kind === 'ws') return this.lobby || c;
@@ -45,6 +47,7 @@ const Net = {
           let m; try { m = JSON.parse(e.data); } catch { return; }
           if (m.t === 'hi') { this.id = m.id; this.kind = 'ws'; this.ready = true; this.status = 'hazir'; res(); this.onchange(); }
           else if (m.t === 's' && this.in) { for (const [id, p] of m.l || []) if (id !== this.id) this.peers.set(id, p); for (const id of m.x || []) this.peers.delete(id); }
+          else if (m.t === 'full') { this.in = false; if (this.onfull) this.onfull(); }
           else if (m.t === 'lobby') { this.lobby = m.rooms; this.n = m.n; this.onchange(); }
         };
         w.onclose = () => { const was = this.in; this.ready = false; this.status = 'baglaniyor'; this.peers = new Map(); this.onchange(); if (was && this.ondrop) this.ondrop(); res(); setTimeout(go, 1500); };
