@@ -2,13 +2,14 @@
 /* ALTIPATLAR - ortak kurallar: hem tarayici hem sunucu (server.js / hakem.js) bu dosyayi kullanir.
    Silah degerleri, modlar, mac akisi, oylama, duello, soygun, carpisma. Dengeyi buradan degistir. */
 
+/* pen: mermi ince tahtadan gecince kalan hasar orani, body: birinci kisiden gecip arkadakine kalan oran (0: gecmez), thru: kac ince duvardan gecer */
 /* hip/aim: sacilma (radyan), kick: tepme, zoom: nisan yaklastirmasi */
 const WEP = {
-  twin:   { n: 'Çift Altıpatlar', mag: 12, dmg: 33, head: 2.2, rate: .16, hip: .024, aim: .010, reload: 2.2, kick: .030, zoom: 1.12, w: 1 },
-  win:    { n: 'Winchester 1873', mag: 12, dmg: 58, head: 2.2, rate: .55, hip: .018, aim: 0, reload: .36, single: 1, kick: .036, zoom: 1.4, w: .97 },
-  sharps: { n: 'Sharps 1874', mag: 1, dmg: 118, head: 2, rate: .4, hip: .050, aim: 0, reload: 1.65, kick: .085, zoom: 4.2, scope: 1, w: .92 },
-  coach:  { n: 'Çifte', mag: 2, dmg: 14, head: 1.3, pellets: 10, rate: .28, hip: .052, aim: .042, reload: 1.7, kick: .075, zoom: 1.12, fall: 21, w: .97 },
-  colt:   { n: 'Altıpatlar', mag: 6, dmg: 47, head: 2.6, rate: .29, hip: .016, aim: 0, reload: .34, single: 1, kick: .046, zoom: 1.25, w: 1.02 },
+  twin:   { n: 'Çift Altıpatlar', mag: 12, dmg: 33, head: 2.2, rate: .16, hip: .024, aim: .010, reload: 2.2, pen: .35, body: .4, kick: .030, zoom: 1.12, w: 1 },
+  win:    { n: 'Winchester 1873', mag: 12, dmg: 58, head: 2.2, rate: .55, hip: .018, aim: 0, reload: .36, single: 1, pen: .5, body: .65, kick: .036, zoom: 1.4, w: .97 },
+  sharps: { n: 'Sharps 1874', mag: 1, dmg: 118, head: 2, rate: .4, hip: .050, aim: 0, reload: 1.65, pen: .6, body: .85, thru: 2, kick: .085, zoom: 4.2, scope: 1, w: .92 },
+  coach:  { n: 'Çifte', mag: 2, dmg: 14, head: 1.3, pellets: 10, rate: .28, hip: .052, aim: .042, reload: 1.7, pen: .2, body: 0, kick: .075, zoom: 1.12, fall: 21, w: .97 },
+  colt:   { n: 'Altıpatlar', mag: 6, dmg: 47, head: 2.6, rate: .29, hip: .016, aim: 0, reload: .34, single: 1, pen: .4, body: .5, kick: .046, zoom: 1.25, w: 1.02 },
   knife:  { n: 'Bowie bıçağı', mag: 0, dmg: 62, back: 120, rate: .50, range: 2.3, w: 1.06 },
   dyn:    { n: 'Dinamit', dmg: 135, radius: 6.5, fuse: 2.2, cool: 14 }
 };
@@ -33,8 +34,15 @@ const QUICK = ['Güzel atış!', 'Buraya gelin!', 'Yardım edin!', 'Dikkat, arka
 const QTEAM = new Set([1, 2, 3, 4]); // bu hazir mesajlar takim modlarinda yalniz takima gider
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); // '__proto__' gibi adlar gecmesin
+/* Duello: ates araligi uzar, art arda ates edince tabanca savrulur (heat), kipirdayarak ates dagilir, vurus agirlasir.
+   jam: candan once tetige basanin silahi can calinca bu kadar saniye tutuk kalir */
+const DUEL = { rate: 1.9, min: .42, max: .8, dmg: 1.35, heat: .05, cool: 1.05, move: .010, walk: .6, jam: 1.2 }, DWEP = {};
+for (const k of ['twin', 'win', 'sharps', 'coach', 'colt']) { const w = WEP[k]; DWEP[k] = { ...w, rate: Math.max(w.rate, Math.min(DUEL.max, Math.max(DUEL.min, w.rate * DUEL.rate))), dmg: k === 'twin' || k === 'colt' ? Math.round(w.dmg * DUEL.dmg) : w.dmg }; }
+
 const Rules = {
   has,
+  /* moda gore silah degerleri */
+  w: (m, id) => m.g === 'duello' && DWEP[id] || WEP[id],
   num: (v, a = -1e4, b = 1e4) => typeof v === 'number' && isFinite(v) ? v < a ? a : v > b ? b : v : 0,
   /* oda ayarlari: disaridan gelen her sey burada temizlenir */
   opt(o, mode) {
@@ -64,7 +72,7 @@ const Rules = {
   end(m, w) { m.ph = 1; m.r = BREAK; m.w = w; },
   /* Oldurme puani: [etiket, puan] listesi. K.multi, multiT, nem alanlarini gunceller (now: saniye) */
   points(K, v, wi, fl, now) {
-    K.multi = now - K.multiT < 4.5 ? K.multi + 1 : 1; K.multiT = now; const l = [['VURDUN', 100]]; if (fl & 1) l.push(['Kafadan', 50]); if (fl & 4) l.push(['Uzun menzil', 25]); if (wi === 5) l.push(['Bıçak', 50]);
+    K.multi = now - K.multiT < 4.5 ? K.multi + 1 : 1; K.multiT = now; const l = [['VURDUN', 100]]; if (fl & 1) l.push(['Kafadan', 50]); if (fl & 4) l.push(['Uzun menzil', 25]); if (wi === 5) l.push(['Bıçak', 50]); if (fl & 16) l.push(['Tahtanın arkasından', 25]); if (fl & 8) l.push(['Tek kurşun, iki kişi', 75]);
     if (K.multi > 1) l.push([['', '', 'İkili', 'Üçlü', 'Dörtlü'][K.multi] || 'Katliam', 25 * Math.min(K.multi, 5)]); if (v.gid === K.nem) { l.push(['İntikam', 25]); K.nem = null; } return l;
   },
   /* Hasar: tek atisin bir hedefe verebilecegi (menzil dususuyle) */
@@ -118,20 +126,24 @@ function geo(W) {
   W.near = (x, z, r, fn) => { const a = Math.floor((x - r) / 4), b = Math.floor((x + r) / 4), c = Math.floor((z - r) / 4), d = Math.floor((z + r) / 4); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const g = W.grid.get(i * 1000 + j); if (g) for (let k = 0; k < g.length; k++) if (fn(g[k])) return g[k]; } return null; };
   W.hit = (x, y, z, r, h) => W.near(x, z, r, b => x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1 && y + h > b.y0 && y < b.y1);
   W.free = (x, y, z, r, h) => !W.hit(x, y, z, r, h);
-  W.ray = (ox, oy, oz, dx, dy, dz, max) => {
-    const ix = 1 / (dx || 1e-9), iy = 1 / (dy || 1e-9), iz = 1 / (dz || 1e-9); let best = max, bb = null;
-    for (const b of W.boxes) {
+  W.ray = (ox, oy, oz, dx, dy, dz, max, skip) => {
+    const ix = 1 / (dx || 1e-9), iy = 1 / (dy || 1e-9), iz = 1 / (dz || 1e-9); let best = max, bb = null, out = max;
+    for (const b of W.boxes) { if (skip && skip.has(b)) continue;
       let a = (b.x0 - ox) * ix, c = (b.x1 - ox) * ix, t0 = a < c ? a : c, t1 = a < c ? c : a;
       a = (b.y0 - oy) * iy; c = (b.y1 - oy) * iy; if (a > c) { const t = a; a = c; c = t; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
       a = (b.z0 - oz) * iz; c = (b.z1 - oz) * iz; if (a > c) { const t = a; a = c; c = t; } if (a > t0) t0 = a; if (c < t1) t1 = c;
-      if (t0 > t1 || t1 < 0 || t0 >= best || t0 < 0) continue; best = t0; bb = b;
+      if (t0 > t1 || t1 < 0 || t0 >= best || t0 < 0) continue; best = t0; bb = b; out = t1;
     }
     if (!bb) return { t: max, box: null, n: [0, 1, 0] };
     const x = ox + dx * best, y = oy + dy * best, z = oz + dz * best, e = .004; let n = [0, 1, 0];
     if (Math.abs(x - bb.x0) < e) n = [-1, 0, 0]; else if (Math.abs(x - bb.x1) < e) n = [1, 0, 0]; else if (Math.abs(z - bb.z0) < e) n = [0, 0, -1]; else if (Math.abs(z - bb.z1) < e) n = [0, 0, 1]; else if (Math.abs(y - bb.y0) < e) n = [0, -1, 0];
-    return { t: best, box: bb, n };
+    return { t: best, box: bb, n, out };
   };
   W.sees = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = Math.hypot(dx, dy, dz) || 1; return W.ray(a[0], a[1], a[2], dx / d, dy / d, dz / d, d).t >= d - .01; };
+  /* mermi: ince tahtayi (en cok 32 cm) deler, korkuluk mermiyi kesmez. n: delebilecegi duvar sayisi. w: gecilen duvarlar */
+  const thin = b => b.f === 'R' ? 1 : b.f === 'W' && Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) <= .32 ? 2 : 0;
+  W.bullet = (o, d, max, n = 1) => { const skip = new Set(), w = []; for (;;) { const r = W.ray(o[0], o[1], o[2], d[0], d[1], d[2], max, skip), c = r.box && skip.size < 14 ? thin(r.box) : 0; if (!c || c === 2 && (w.length >= n || r.out - r.t > .65)) return { t: r.t, box: r.box, n: r.n, w }; skip.add(r.box); if (c === 2) w.push({ t: r.t, out: r.out, n: r.n }); } };
+  W.thru = (a, b, n) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = Math.hypot(dx, dy, dz) || 1, r = W.bullet(a, [dx / d, dy / d, dz / d], d, n); return r.t >= d - .01 ? r.w.length : -1; }; // aradaki ince duvar sayisi, gecilmiyorsa -1
   return W;
 }
-if (typeof module !== 'undefined') module.exports = { WEP, WIDS, CLS, TEAM, MATCH, BREAK, REGEN, REGEN_WAIT, RESPAWN, MODES, MAPS, MAPK, WSET, QUICK, QTEAM, Rules, geo };
+if (typeof module !== 'undefined') module.exports = { WEP, WIDS, CLS, TEAM, MATCH, BREAK, REGEN, REGEN_WAIT, RESPAWN, MODES, MAPS, MAPK, WSET, QUICK, QTEAM, DUEL, Rules, geo };

@@ -2,9 +2,9 @@
 /* ALTIPATLAR - sunucu hakemi. Can, olum, puan, takim ve mac saati burada tutulur.
    Tarayici yalniz "surada duruyorum, sunu vurdum" der; hakem hareketi, atis hizini, mermiyi, menzili ve arada duvar olup olmadigini kontrol eder. */
 const fs = require('fs'), path = require('path');
-const { WEP, WIDS, CLS, TEAM, REGEN, REGEN_WAIT, RESPAWN, MODES, MAPS, MAPK, QUICK, QTEAM, Rules, geo } = require('./rules.js');
+const { WEP, WIDS, CLS, TEAM, REGEN, REGEN_WAIT, RESPAWN, MODES, MAPS, MAPK, QUICK, QTEAM, DUEL, Rules, geo } = require('./rules.js');
 const RAW = JSON.parse(fs.readFileSync(path.join(__dirname, 'haritalar.json'), 'utf8')), W = {};
-for (const id in RAW) { W[id] = geo({ boxes: RAW[id].b.map(b => ({ x0: b[0], y0: b[1], z0: b[2], x1: b[3], y1: b[4], z1: b[5], edge: b[6] })), sp: RAW[id].s, lad: RAW[id].l }); W[id].index(); }
+for (const id in RAW) { W[id] = geo({ boxes: RAW[id].b.map(b => ({ x0: b[0], y0: b[1], z0: b[2], x1: b[3], y1: b[4], z1: b[5], edge: b[6], f: b[7] === 1 ? 'W' : b[7] === 2 ? 'R' : '' })), sp: RAW[id].s, lad: RAW[id].l }); W[id].index(); }
 const num = Rules.num, r2 = v => Math.round(v * 100) / 100, TOL = 700, STAND = 1.78, LOW = 1.26, MAXH = 10;
 
 const STAT = {}, say = (k, e) => { STAT[k] = (STAT[k] || 0) + 1; }; // HAKEM_LOG=1 ile calistirinca sayaclar yazilir
@@ -60,12 +60,12 @@ class Room {
 
   /* --- olaylar --- */
   judge(c, e, ev, now) {
-    const ty = ev[1], m = this.m, D = m.du; if (m.ph || D && D.p !== 1) return;
+    const ty = ev[1], m = this.m, D = m.du; if (ty === 'e') { if (D && D.p === 0) e.early = D.n; return; } if (m.ph || D && D.p !== 1) return;
     if (ty === 's') {
-      const wi = num(ev[3], 0, 5) | 0, id = WIDS[wi], w = WEP[id], slot = wi === 4 ? 1 : wi === 5 ? 2 : 0; e.shot = null; if (!e.alive && now - e.deadAt > 200) return say('atisOlu'); if (!Rules.canSlot(m, slot) || !slot && CLS[e.cls] !== id) return say('atisSilah');
-      const R = e.rt[wi] || (e.rt[wi] = { n: 3, t: now, last: -1e9 }); R.n = Math.min(3, R.n + (now - R.t) / 1000 / (w.rate * .88)); R.t = now; if (R.n < 1) return say('atisHiz'); R.n--;
+      const wi = num(ev[3], 0, 5) | 0, id = WIDS[wi], w = Rules.w(m, id), slot = wi === 4 ? 1 : wi === 5 ? 2 : 0; e.shot = null; if (D && e.early === D.n && now - this.bell < DUEL.jam * 1000 - 150) return say('erken'); if (!e.alive && now - e.deadAt > 200) return say('atisOlu'); if (!Rules.canSlot(m, slot) || !slot && CLS[e.cls] !== id) return say('atisSilah');
+      const R = e.rt[wi] || (e.rt[wi] = { n: 3, t: now, last: -1e9 }); R.n = Math.min(D ? 1.7 : 3, R.n + (now - R.t) / 1000 / (w.rate * .88)); R.t = now; if (R.n < 1) return say('atisHiz'); R.n--;
       if (w.mag) { let a = e.am[wi] ?? w.mag; const gap = (now - R.last) / 1000; a = w.single ? Math.min(w.mag, a + Math.floor(gap / (w.reload * .8))) : gap > w.reload * .8 ? w.mag : a; if (a < 1) return say('atisMermi'); e.am[wi] = a - 1; } R.last = now;
-      const end = [num(ev[4], -200, 200), num(ev[5], -200, 200), num(ev[6], -200, 200)]; e.prot = 0; e.shot = { wi, t: now, end, left: (w.pellets || 1) * w.dmg * (w.head || 1) * 1.02 + (w.back || 0), hit: new Set() }; say('atis'); this.emit(c.id, [0, 's', e.idx, wi, ...end.map(r2), num(ev[7], 0, 1) | 0], c);
+      const end = [num(ev[4], -200, 200), num(ev[5], -200, 200), num(ev[6], -200, 200)]; e.prot = 0; e.shot = { wi, t: now, end, n: 0, k: 0, left: ((w.pellets || 1) * w.dmg * (w.head || 1) * 1.02 + (w.back || 0)) * (w.body ? 1 + w.body + w.body * w.body : 1), hit: new Set() }; say('atis'); this.emit(c.id, [0, 's', e.idx, wi, ...end.map(r2), num(ev[7], 0, 1) | 0], c);
     } else if (ty === 'h') this.hit(c, e, ev, now);
     else if (ty === 'g') {
       if (!e.alive || !Rules.canDyn(m) || now - e.dynAt < WEP.dyn.cool * 930) return; const p = [3, 4, 5].map(i => num(ev[i], -60, 60)), v = [6, 7, 8].map(i => num(ev[i], -40, 40)); if (Math.hypot(p[0] - e.x, p[1] - e.y - 1.4, p[2] - e.z) > 3 || Math.hypot(...v) > 24) return;
@@ -73,31 +73,32 @@ class Room {
     } else if (ty === 'b') { const n = e.nades[0], p = [3, 4, 5].map(i => num(ev[i], -60, 60)); if (!n || now - n.t < 1700) return; e.nades.shift(); if (now - n.t > 6000 || Math.hypot(p[0] - n.p[0], p[2] - n.p[2]) > 42) return; e.blasts.push({ t: now, p, hit: new Set() }); if (e.blasts.length > 3) e.blasts.shift(); this.emit(c.id, [0, 'b', e.idx, ...p], c); }
   }
   hit(c, e, ev, now) {
-    const T = this.ents.get(ev[3]), wi = num(ev[6], 0, 7) | 0; if (!T || !T.alive) return say('vurusOluHedef'); let dmg = num(ev[4], 0, 250), head = ev[5] ? 1 : 0; const K = [num(ev[7], -9, 9), num(ev[8], -1, 9), num(ev[9], -9, 9)];
+    const T = this.ents.get(ev[3]), wi = num(ev[6], 0, 7) | 0; if (!T || !T.alive) return say('vurusOluHedef'); let fl = 0, dmg = num(ev[4], 0, 250), head = ev[5] ? 1 : 0; const K = [num(ev[7], -9, 9), num(ev[8], -1, 9), num(ev[9], -9, 9)];
     if (wi === 7) { if (T !== e) return; } else if (T.prot || T !== e && MODES[this.m.g].team && T.team === e.team || this.m.du && ![this.m.du.a, this.m.du.b].includes(T.gid)) return;
     else if (wi === 6) {
-      const B = e.blasts.find(b => now - b.t < 500 && !b.hit.has(T.gid)); if (!B) return say('patlamaYok'); let ok = 0; for (const h of this.past(T, now)) { const d = Math.max(0, Math.hypot(h[1] - B.p[0], h[2] + h[4] * .5 - B.p[1], h[3] - B.p[2]) - 1.2); if (d < WEP.dyn.radius && (d < 1 || this.los([B.p[0], B.p[1] + .25, B.p[2]], h))) ok = Math.max(ok, Rules.blastDmg(d, T === e)); }
+      const B = e.blasts.find(b => now - b.t < 500 && !b.hit.has(T.gid)); if (!B) return say('patlamaYok'); let ok = 0; for (const h of this.past(T, now)) { const d = Math.max(0, Math.hypot(h[1] - B.p[0], h[2] + h[4] * .5 - B.p[1], h[3] - B.p[2]) - 1.2); if (d < WEP.dyn.radius && (d < 1 || this.los([B.p[0], B.p[1] + .25, B.p[2]], h, 0) === 0)) ok = Math.max(ok, Rules.blastDmg(d, T === e)); }
       if (!ok) return say('patlamaRed'); say('patlama'); B.hit.add(T.gid); dmg = Math.min(dmg, ok); head = 0;
     } else {
-      const S = e.shot, w = WEP[WIDS[wi]]; if (!S || S.wi !== wi || now - S.t > 400 || S.hit.has(T.gid) || T === e) return say('vurusAtissiz'); const r = this.ray(e, T, S, w, now); if (!r) return say('vurusRed'); S.hit.add(T.gid); say('vurus'); if (head && !r.head) { head = 0; say('kafaRed'); }
-      let cap = wi === 5 ? w.back : Rules.hitDmg(w, w.pellets ? 1 : head, Math.max(0, r.d - 1.5)) * (w.pellets || 1); cap = Math.min(cap, S.left); dmg = Math.min(dmg, Math.ceil(cap)); S.left -= dmg; for (let i = 0; i < 3; i++) K[i] = Math.max(-2.6, Math.min(2.6, K[i]));
+      const S = e.shot, w = Rules.w(this.m, WIDS[wi]); if (!S || S.wi !== wi || now - S.t > 400 || S.hit.has(T.gid) || T === e) return say('vurusAtissiz'); const r = this.ray(e, T, S, w, now); if (!r) return say('vurusRed'); S.hit.add(T.gid); say('vurus'); if (head && !r.head) { head = 0; say('kafaRed'); }
+      let cap = wi === 5 ? w.back : Rules.hitDmg(w, w.pellets ? 1 : head, Math.max(0, r.d - 1.5)) * (w.pellets || 1); if (r.k) { cap *= Math.pow(w.pen, r.k); fl = 16; say('tahta'); } if (S.n && w.body) { cap *= Math.pow(w.body, S.n); say('ikinciKisi'); } if (S.n > 2 && w.body) return; S.n++; cap = Math.min(cap, S.left); dmg = Math.min(dmg, Math.ceil(cap)); S.left -= dmg; for (let i = 0; i < 3; i++) K[i] = Math.max(-2.6, Math.min(2.6, K[i]));
     }
-    if (dmg <= 0) return; T.hp -= dmg; T.hurt = now; T.by = e.gid; if (wi === 6) { T.bud += 9; T.up += 6; } T.air = 0; if (wi !== 7) this.emit(c.id, [0, 'h', e.idx, T.gid, Math.round(dmg), head, wi, ...K.map(r2)], c); if (T.hp <= 0) this.die(T, e, wi, head);
+    if (dmg <= 0) return; T.hp -= dmg; T.hurt = now; T.by = e.gid; if (wi === 6) { T.bud += 9; T.up += 6; } T.air = 0; if (wi !== 7) this.emit(c.id, [0, 'h', e.idx, T.gid, Math.round(dmg), head, wi, ...K.map(r2)], c); if (T.hp <= 0) { if (e.shot && wi < 5 && ++e.shot.k > 1) fl |= 8; this.die(T, e, wi, head, fl); }
   }
   past(T, now) { const l = T.hist.filter(h => h[0] > now - TOL); return l.length ? l : [[now, T.x, T.y, T.z, T.h]]; }
-  los(o, h) { for (const k of [.92, .6, .25]) { const y = h[2] + h[4] * k; if (this.w.sees(o, [h[1], y, h[3]])) return true; const dx = h[1] - o[0], dz = h[3] - o[2], l = Math.hypot(dx, dz) || 1, s = .22; if (this.w.sees(o, [h[1] - dz / l * s, y, h[3] + dx / l * s]) || this.w.sees(o, [h[1] + dz / l * s, y, h[3] - dx / l * s])) return true; } return false; }
+  /* goz ile hedef arasindaki en az ince duvar sayisi (n: en cok kac), gorunmuyorsa -1 */
+  los(o, h, n) { let b = -1; for (const k of [.92, .6, .25]) { const y = h[2] + h[4] * k, dx = h[1] - o[0], dz = h[3] - o[2], l = Math.hypot(dx, dz) || 1; for (const s of [0, .22, -.22]) { const q = this.w.thru(o, [h[1] - dz / l * s, y, h[3] + dx / l * s], n); if (q === 0) return 0; if (q > 0 && (b < 0 || q < b)) b = q; } } return b; }
   /* atis isini hedefin son 0,7 saniyedeki yerlerinden birine yeterince yakin mi, arada duvar var mi */
   ray(e, T, S, w, now) {
     const eyes = e.hist.slice(-4).map(h => [h[1], h[2] + h[4] - .16, h[3]]); if (!eyes.length) eyes.push([e.x, e.y + e.h - .16, e.z]); let best = null;
     for (const h of this.past(T, now).reverse()) for (const o of eyes.reverse()) {
-      const d = Math.hypot(h[1] - o[0], h[2] + h[4] * .6 - o[1], h[3] - o[2]); if (w.range) { if (d > w.range + 1.3 || !this.los(o, h)) continue; return { d, head: false }; }
+      const d = Math.hypot(h[1] - o[0], h[2] + h[4] * .6 - o[1], h[3] - o[2]); if (w.range) { if (d > w.range + 1.3 || this.los(o, h, 0) < 0) continue; return { d, head: false, k: 0 }; }
       const v = [S.end[0] - o[0], S.end[1] - o[1], S.end[2] - o[2]], l = Math.hypot(...v) || 1, u = v.map(q => q / l), near = (y0, y1, x, z) => { let b = 9; for (let i = 0; i <= 6; i++) { const p = [x - o[0], y0 + (y1 - y0) * i / 6 - o[1], z - o[2]], t = Math.max(0, p[0] * u[0] + p[1] * u[1] + p[2] * u[2]); b = Math.min(b, Math.hypot(p[0] - u[0] * t, p[1] - u[1] * t, p[2] - u[2] * t)); } return b; };
-      const a = near(h[2] + .1, h[2] + h[4] - .1, h[1], h[3]); if (a > .27 + .45 + (w.pellets ? .5 + d * .12 : 0) || !this.los(o, h)) continue; const hd = near(h[2] + h[4] - .115, h[2] + h[4] - .115, h[1], h[3]) < .13 + .38 + (w.pellets ? .4 : 0); if (hd) return { d, head: true }; best = best || { d, head: false };
+      const a = near(h[2] + .1, h[2] + h[4] - .1, h[1], h[3]); if (a > .27 + .45 + (w.pellets ? .5 + d * .12 : 0) || best && best.k === 0 && best.head) continue; const k = this.los(o, h, w.thru || 1); if (k < 0) continue; const hd = near(h[2] + h[4] - .115, h[2] + h[4] - .115, h[1], h[3]) < .13 + .38 + (w.pellets ? .4 : 0); if (hd && !k) return { d, head: true, k: 0 }; if (!best || k < best.k || k === best.k && hd && !best.head) best = { d, head: hd, k };
     }
     return best;
   }
-  die(T, K, wi, head) {
-    if (!T.alive) return; T.alive = false; T.hp = 0; T.deadAt = this.now; T.deadLi = T.li; T.d++; T.streak = 0; const far = Math.hypot(K.x - T.x, K.z - T.z) > 32 ? 4 : 0, fl = (head ? 1 : 0) | far;
+  die(T, K, wi, head, more = 0) {
+    if (!T.alive) return; T.alive = false; T.hp = 0; T.deadAt = this.now; T.deadLi = T.li; T.d++; T.streak = 0; const far = Math.hypot(K.x - T.x, K.z - T.z) > 32 ? 4 : 0, fl = (head ? 1 : 0) | far | more;
     if (K !== T) { K.k++; K.streak++; const l = Rules.points(K, T, wi, fl, this.now / 1000); K.s += l.reduce((q, x) => q + x[1], 0); T.nem = K.gid; if (!K.bot) K.c.priv.push([K.c.id, [0, 'k', K.idx, T.gid, l, K.multi, K.streak]]); }
     this.emit(T.c.id, [0, 'd', T.idx, K.gid, wi, fl]);
   }
@@ -116,7 +117,7 @@ class Room {
     this.now = now; const L = this.list(), m = this.m;
     Rules.tick(m, dt, L, { votes: () => [...this.set].filter(c => !c.away).map(c => c.vote), award: (g, p, t) => { const e = this.ents.get(g); if (!e) return; e.s += p; if (!e.bot) e.c.priv.push([e.c.id, [0, 'w', e.idx, p, t]]); }, flip: () => { for (const e of this.ents.values()) { e.team ^= 1; this.kill0(e); } } }, true);
     if (m.i !== this.i) { this.i = m.i; this.du = 0; for (const e of this.ents.values()) { Object.assign(e, { k: 0, d: 0, s: 0, streak: 0, nem: null, dynAt: -1e9 }); this.kill0(e); } this.even(false); }
-    if (m.du && m.du.n !== this.du) { this.du = m.du.n; for (const e of this.ents.values()) this.kill0(e); }
+    if (m.du && m.du.p === 1 && this.dp !== 1) this.bell = now; this.dp = m.du ? m.du.p : ''; if (m.du && m.du.n !== this.du) { this.du = m.du.n; for (const e of this.ents.values()) this.kill0(e); }
     if (!m.ph) { for (const e of L) if (e.alive && e.hp < 100 && now - e.hurt > REGEN_WAIT * 1000) e.hp = Math.min(100, e.hp + REGEN * dt); this.even(true); }
   }
   /* takim dengesi: once botlar, insanlar yalniz mac basinda */

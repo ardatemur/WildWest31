@@ -2,21 +2,21 @@
 /* ALTIPATLAR sunucusu - bagimliligi yok. Calistir: node server.js  (PORT ortam degiskeni desteklenir) */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const PORT = process.env.PORT || 3000, DIR = __dirname, MAX_MSG = 8192, TICK = 42;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-const FILES = new Set(['/index.html', '/rules.js', '/maps.js', '/models.js', '/vol.js', '/actors.js', '/ragdoll.js', '/sounds.js', '/engine.js', '/world.js', '/audio.js', '/net.js', '/game.js', '/ui.js']);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
+const FILES = new Set(['/index.html', '/rules.js', '/maps.js', '/models.js', '/vol.js', '/actors.js', '/ragdoll.js', '/sounds.js', '/engine.js', '/world.js', '/audio.js', '/net.js', '/game.js', '/ui.js', '/muzik/kovboy.mp3', '/muzik/col.mp3', '/muzik/spagetti.mp3']);
 
 /* dosyalar bir kez okunur ve sikistirilir; degisiklikten sonra sunucuyu yeniden baslat */
 const CACHE = new Map();
 for (const u of FILES) {
   let d = fs.readFileSync(path.join(DIR, u)); if (u === '/index.html') d = Buffer.from(d.toString().replace('<!--WS-->', '<script>window.ALTI_WS=1</script>'));
-  CACHE.set(u, { raw: d, gz: zlib.gzipSync(d, { level: 9 }), tag: '"' + crypto.createHash('sha1').update(d).digest('hex').slice(0, 16) + '"', type: TYPES[path.extname(u)] });
+  CACHE.set(u, { raw: d, gz: u.endsWith('.mp3') ? null : zlib.gzipSync(d, { level: 9 }), tag: '"' + crypto.createHash('sha1').update(d).digest('hex').slice(0, 16) + '"', type: TYPES[path.extname(u)] });
 }
 const server = http.createServer((q, s) => {
   let u = q.url.split('?')[0]; if (u === '/') u = '/index.html';
   if (u === '/saglik') { s.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return s.end('tamam, oyuncu ' + clients.size + ', giden ' + (sent / 1048576).toFixed(1) + ' MB'); }
   const f = CACHE.get(u); if (!f || q.method !== 'GET' && q.method !== 'HEAD') { s.writeHead(404); return s.end('yok'); }
   const h = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.tag, Vary: 'Accept-Encoding' }; if (q.headers['if-none-match'] === f.tag) { s.writeHead(304, h); return s.end(); }
-  const gz = /\bgzip\b/.test(q.headers['accept-encoding'] || ''), d = gz ? f.gz : f.raw; if (gz) h['Content-Encoding'] = 'gzip'; h['Content-Length'] = d.length; s.writeHead(200, h); if (q.method !== 'HEAD') sent += d.length; s.end(q.method === 'HEAD' ? undefined : d);
+  const gz = f.gz && /\bgzip\b/.test(q.headers['accept-encoding'] || ''), d = gz ? f.gz : f.raw; if (gz) h['Content-Encoding'] = 'gzip'; h['Content-Length'] = d.length; s.writeHead(200, h); if (q.method !== 'HEAD') sent += d.length; s.end(q.method === 'HEAD' ? undefined : d);
 });
 
 const { Room, MAX_ROOM } = require('./hakem.js'), { MODES, Rules } = require('./rules.js');

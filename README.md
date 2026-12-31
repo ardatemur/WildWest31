@@ -36,12 +36,12 @@ Deathmatch, Takım Savaşı, Banka Soygunu, Öğlen Düellosu. Haritalar: Tozluk
 Sohbet: Enter herkese, T takıma, V hazır mesajlar.
 
 ## Neyi nereden değiştirirsin
-- `rules.js`: `WEP` (hasar, atış hızı, saçılma, tepme), `MODES` (hedef puan, bot sayısı, süre), `MAPS` (kasa, kaçış, düello yerleri), hazır mesajlar, maç akışı. Tarayıcı ve sunucu aynı dosyayı kullanır.
+- `rules.js`: `WEP` (hasar, atış hızı, saçılma, tepme), `MODES` (hedef puan, bot sayısı, süre), `MAPS` (kasa, kaçış, düello yerleri), `DUEL` (düello ateş aralığı, savrulma, tutukluk), silahlarda `pen` (ince tahtadan geçince kalan hasar) ve `body` (arkadaki kişiye kalan hasar), hazır mesajlar, maç akışı. Tarayıcı ve sunucu aynı dosyayı kullanır.
 - `game.js` en üst: `MOVE` (yürüme, koşma, zıplama). Hızı artırırsan `hakem.js` içindeki `move` sınırını da artır.
 - `world.js`: Tozluk ve ortak yapı parçaları, `maps.js`: diğer iki harita. Kutu değiştirince `node araclar/disa-aktar.js` çalıştır (gcc gerekir): sunucunun duvar verisi `haritalar.json` ve gölge hacimleri `vol.js` yeniden üretilir.
 - `actors.js`: karakter renkleri, silah tutuşları, yürüme ve düşme hareketleri
 - `ragdoll.js`: düşme fiziği (her silahın savurma gücü `makeCorpse` içinde)
-- `models.js`: karakter ve silah modelleri, `sounds.js`: ses kayıtları, `audio.js`: seslerin çalınması ve menü müziği
+- `models.js`: karakter ve silah modelleri, `sounds.js`: ses kayıtları, `audio.js`: seslerin çalınması, uzaklık ve menü müziği
 
 ## Ses kaynakları
 - Silahlar: The Free Firearm Sound Library, kaydedenler Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. CC0. https://opengameart.org/content/the-free-firearm-sound-library
@@ -49,7 +49,8 @@ Sohbet: Enter herkese, T takıma, V hazır mesajlar.
 - Tahta ve taş adımı, darbe, bıçak, çan, para, kasa: Kenney, Impact Sounds ve RPG Audio. CC0. https://kenney.nl
 - Fitil: Minetest Game, tnt modu (TumeniNodes, steveygos93, theneedle.tv, frankelmedico). CC0. https://github.com/minetest/minetest_game
 - Rüzgâr, kum adımı, karga: Moodist içindeki kayıtlar, Pixabay İçerik Lisansı veya CC0. https://github.com/remvze/moodist
-- Menü müziği oyunun kendisi tarafından üretilir.
+- Menü müziği (`muzik/`): Kovboy ve Çöl, Umplix, Wild West Music. CC0. https://opengameart.org/content/wild-west-music
+  Spagetti western: Spring Spring (Julie Damsgaard), Spaghetti Western. CC0. https://opengameart.org/content/spaghetti-western
 
 ## Hileye karşı
 Kendi sunucunda can, ölüm, puan, takım ve maç saatini `hakem.js` tutar. Her vuruşta atış hızı, mermi, silah, menzil, nişan yönü ve arada duvar olup olmadığı, her harekette hız, uçma ve duvar içi kontrol edilir. `node test/hile.js` bunları sınar, `HAKEM_LOG=1 node server.js` sayaçları yazar.

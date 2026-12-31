@@ -7,7 +7,7 @@ const SKILL = { kolay: { err: .070, react: .85, turn: 3, hold: 1.0 }, orta: { er
 const BOTN = ['Tozlu Rıza', 'Çolak Bill', 'Kaktüs Cem', 'Deli Hank', 'Mahmuz Ali', 'Paslı Joe', 'Kör Nişancı', 'Bıyıklı Ned', 'Barut Selim', 'Sakin Wyatt', 'Dinamit Dudu', 'Uzun Mori', 'Çakıl Kate', 'Viski Osman'];
 
 const G = { state: 'menu', mode: 'ffa', ents: new Map(), me: null, peer: 'ben', host: true, room: null, m: Rules.fresh('ffa', Rules.opt({ mp: 'kasaba' })), last: {}, vote: -1, muted: new Set(), now: 0, acc: 0, seq: 0, out: [], seen: new Map(), orphans: [], parts: [], tracers: [], decals: [], hats: [], drops: [], corpses: [], nades: [], shake: 0, cam: { x: 0, y: 3, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1 } };
-const Set0 = { nick: '', cls: 0, sens: 1, fov: 84, vol: .7, music: 1, cross: '#ffffff', bot: 'orta', gfx: 'orta', mode: 'ffa', ob: { g: 'ffa', b: 7 }, op: { g: 'ffa' } };
+const Set0 = { nick: '', cls: 0, sens: 1, fov: 84, vol: .7, music: 'kovboy', cross: '#ffffff', bot: 'orta', gfx: 'orta', mode: 'ffa', ob: { g: 'ffa', b: 7 }, op: { g: 'ffa' } };
 let S; try { S = Object.assign({}, Set0, JSON.parse(localStorage.getItem('altipatlar2') || '{}')); } catch { S = { ...Set0 }; }
 if (!CLS[S.cls]) S.cls = 0; if (!MODES[S.mode]) S.mode = 'ffa'; if (!SKILL[S.bot]) S.bot = 'orta';
 const save = () => { try { localStorage.setItem('altipatlar2', JSON.stringify(S)); } catch {} };
@@ -34,7 +34,7 @@ function spawn(e) {
     return [Math.min(d, 34) + f * .35 + rnd(9), x, z];
   }).sort((a, b) => b[0] - a[0]); [, x, z] = list[0]; }
   const fc = Rules.forceCls(G.m); if (fc >= 0) e.cls = fc;
-  Object.assign(e, { x, y: .02, z, px: x, py: .02, pz: z, rx: x, ry: .02, rz: z, vx: 0, vy: 0, vz: 0, h: MOVE.stand, hp: 100, alive: true, prot: 2, cd: .25, rel: 0, sw: .4, slot: Rules.firstSlot(G.m), st: 1, landT: 0, lad: null, sprint: false, streak: 0, multi: 0, deadT: 0, hurtT: 9, ads: false, low: false, dyn: Math.min(e.dyn, 2), li: (e.li || 0) + 1, deny: 0, last: undefined });
+  Object.assign(e, { x, y: .02, z, px: x, py: .02, pz: z, rx: x, ry: .02, rz: z, vx: 0, vy: 0, vz: 0, h: MOVE.stand, hp: 100, alive: true, prot: 2, cd: .25, rel: 0, sw: .4, slot: Rules.firstSlot(G.m), st: 1, landT: 0, lad: null, sprint: false, streak: 0, multi: 0, deadT: 0, hurtT: 9, ads: false, low: false, dyn: Math.min(e.dyn, 2), li: (e.li || 0) + 1, deny: 0, heat: 0, jam: 0, last: undefined });
   e.ammo = [WEP[CLS[e.cls]].mag, 6, 0]; e.yaw = du ? du[2] : Math.atan2(x, z); e.pitch = 0; e.path = null; e.tgt = null; e.seenT = 0;
   if (e === G.me) { In.yaw = e.yaw; In.pitch = 0; G.killer = null; Snd.play('spawn'); UI.dead(null); }
 }
@@ -61,7 +61,7 @@ function stepBody(e, i, dt) {
     e.climbD = (e.climbD || 0) + Math.abs(e.vy) * dt; if (e.climbD > .6) { e.climbD = 0; bodyFx(e, 'rung'); }
   } else {
     const fwd = -(wx * Math.sin(e.yaw) + wz * Math.cos(e.yaw)); e.sprint = !!(i.run && wl && fwd > .55 && !e.low && e.ground && !e.ads && e.rel <= 0 && e.st > (e.sprint ? .02 : .22) && (e.sinceShot ?? 9) > .35);
-    e.st = clamp(e.st + (e.sprint ? -dt / 12 : dt / (wl ? 5 : 3)), 0, 1); let spd = (e.sprint ? MOVE.run : e.low ? MOVE.crouch : MOVE.jog) * w.w * (e.ads ? .68 : 1) * (e.rel > 0 ? .9 : 1) * (e.stag > 0 ? .62 : 1) * (gold(e) ? .86 : 1) * (fwd < -.3 ? .78 : Math.abs(fwd) < .4 ? .9 : 1); if (e.landT > 0) spd *= .75;
+    e.st = clamp(e.st + (e.sprint ? -dt / 12 : dt / (wl ? 5 : 3)), 0, 1); let spd = (e.sprint ? MOVE.run : e.low ? MOVE.crouch : MOVE.jog) * w.w * (e.ads ? .68 : 1) * (e.rel > 0 ? .9 : 1) * (e.stag > 0 ? .62 : 1) * (gold(e) ? .86 : duel() ? DUEL.walk : 1) * (fwd < -.3 ? .78 : Math.abs(fwd) < .4 ? .9 : 1); if (e.landT > 0) spd *= .75;
     if (e.ground) { const k = 1 - Math.exp(-(wl ? 14 : 16) * dt); e.vx = lerp(e.vx, wx * spd, k); e.vz = lerp(e.vz, wz * spd, k); }
     else if (wl) { const c = spd * .9 - (e.vx * wx + e.vz * wz); if (c > 0) { const q = Math.min(11 * dt, c); e.vx += wx * q; e.vz += wz * q; } }
     if (i.press && (e.ground || e.coy > 0) && e.landT <= 0 && e.st > .08 && !e.low) { e.vy = MOVE.jump; e.ground = false; e.coy = 0; e.st = Math.max(0, e.st - .08); i.jumped = true; bodyFx(e, 'jump'); }
@@ -105,11 +105,12 @@ function rayEnt(t, o, d) { // en yakin mesafe, kafa mi
 }
 function startReload(e) { const id = wid(e), w = WEP[id]; if (!w.mag || e.rel > 0 || e.ammo[e.slot] >= w.mag) return; e.rel = w.reload * (w.single ? 1.5 : 1); e.relMax = e.rel; e.ads = false; if (e === G.me) Snd.play('cock'); }
 function tickWep(e, dt) {
-  e.cd -= dt; e.sw -= dt; e.sinceShot = (e.sinceShot ?? 9) + dt; e.dyn = Math.max(0, e.dyn - dt); if (e.rel > 0 && (e.rel -= dt) <= 0) { const w = WEP[wid(e)]; if (w.single) { e.ammo[e.slot]++; if (e === G.me) Snd.play('shell'); if (e.ammo[e.slot] < w.mag) { e.rel = w.reload; e.relMax = w.reload; } else if (e === G.me) Snd.play('close'); } else { e.ammo[e.slot] = w.mag; if (e === G.me) Snd.play('close'); } }
+  e.heat = Math.max(0, (e.heat || 0) - dt / DUEL.cool); e.jam = Math.max(0, (e.jam || 0) - dt); e.cd -= dt; e.sw -= dt; e.sinceShot = (e.sinceShot ?? 9) + dt; e.dyn = Math.max(0, e.dyn - dt); if (e.rel > 0 && (e.rel -= dt) <= 0) { const w = WEP[wid(e)]; if (w.single) { e.ammo[e.slot]++; if (e === G.me) Snd.play('shell'); if (e.ammo[e.slot] < w.mag) { e.rel = w.reload; e.relMax = w.reload; } else if (e === G.me) Snd.play('close'); } else { e.ammo[e.slot] = w.mag; if (e === G.me) Snd.play('close'); } }
 }
 function swap(e, s) { if (e.slot === s || !e.alive || !Rules.canSlot(G.m, s)) return; e.last = e.slot; e.slot = s; e.rel = 0; e.sw = .32; e.cd = Math.min(e.cd, .1); e.ads = false; if (e === G.me) Snd.play(s === 2 ? 'slash' : 'draw', null, .7); }
+const wep = id => Rules.w(G.m, id), duel = () => !!G.m.du && G.m.du.p !== 'w';
 function tryFire(e, alt) {
-  const id = wid(e), w = WEP[id]; if (!e.alive || e.cd > 0 || e.sw > 0 || e.lad || G.m.ph || G.m.du && G.m.du.p !== 1) return false;
+  const id = wid(e), w = wep(id); if (!e.alive || e.cd > 0 || e.sw > 0 || e.lad || G.m.ph || G.m.du && (G.m.du.p !== 1 || e.jam > 0)) return false;
   if (w.mag && e.ammo[e.slot] <= 0) { startReload(e); if (e === G.me && !e.dry) { Snd.play('click'); e.dry = 1; } return false; }
   if (e.rel > 0) { if (w.single) e.rel = 0; else return false; } e.dry = 0; e.prot = 0;
   e.cd = w.rate; e.sinceShot = 0; e.sprint = false; if (w.mag) e.ammo[e.slot]--; e.kick = 1; e.flash = 1; e.shots = (e.shots || 0) + 1;
@@ -120,22 +121,23 @@ function tryFire(e, alt) {
   } else {
     const sp = spreadOf(e), n = w.pellets || 1;
     for (let k = 0; k < n; k++) {
-      const a = rnd(TAU), q = Math.sqrt(Math.random()) * sp, d = sp ? dirOf(e.yaw + Math.cos(a) * q / Math.max(.3, Math.cos(e.pitch)), e.pitch + Math.sin(a) * q) : fd, wr = World.ray(o[0], o[1], o[2], d[0], d[1], d[2], 130); let bt = wr.t, tg = null, hd = false;
-      for (const t of G.ents.values()) if (t.alive && foes(e, t) && t.prot <= 0) { const r = rayEnt(t, o, d); if (r && r.t < bt) { bt = r.t; tg = t; hd = r.head; } }
-      const p = [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt]; if (!end || tg) end = p;
-      if (tg) { kind = 1; const h = hits.get(tg) || { dmg: 0, head: false, n: 0 }; h.dmg += Rules.hitDmg(w, hd, bt); h.head = h.head || (hd && (!w.pellets || bt < 7)); h.dist = bt; h.p = p; hits.set(tg, h); }
-      else if (wr.box && !wr.box.edge) { if (n === 1 || k < 7) { decal(p, wr.n); if (n === 1 || k % 3 === 0) impact(p, wr.n); } }
+      const a = rnd(TAU), q = Math.sqrt(Math.random()) * sp, d = sp ? dirOf(e.yaw + Math.cos(a) * q / Math.max(.3, Math.cos(e.pitch)), e.pitch + Math.sin(a) * q) : fd, wr = World.bullet(o, d, 130, w.thru || 1), P = t => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], L = [];
+      for (const t of G.ents.values()) if (t.alive && foes(e, t) && t.prot <= 0) { const r = rayEnt(t, o, d); if (r && r.t < wr.t) L.push([r.t, t, r.head]); } L.sort((p, q) => p[0] - q[0]); if (L.length > (w.body ? 3 : 1)) L.length = w.body ? 3 : 1;
+      const stop = L.length && (!w.body || L.length > 2) ? L[L.length - 1][0] : wr.t, p = P(stop); if (!end || L.length) { end = p; kind = stop < wr.t ? 1 : 0; }
+      L.forEach(([bt, tg, hd], i) => { const nw = wr.w.filter(q => q.t < bt).length, h = hits.get(tg) || { dmg: 0, head: false, n: 0 }; h.dmg += Rules.hitDmg(w, hd, bt) * Math.pow(w.pen, nw) * (i ? Math.pow(w.body, i) : 1); h.head = h.head || (hd && (!w.pellets || bt < 7)); h.dist = bt; h.p = P(bt); h.k = nw; hits.set(tg, h); });
+      if (n === 1 || k < 7) for (const q of wr.w) if (q.t < stop) { const a = P(q.t), b = P(q.out), m = q.n.map(v => -v); decal(a, q.n); decal(b, m); if (n === 1 || k % 3 === 0) { impact(a, q.n); impact(b, m); } } // tahtanin iki yuzunde delik
+      if (stop >= wr.t && wr.box && !wr.box.edge) { if (n === 1 || k < 7) { decal(p, wr.n); if (n === 1 || k % 3 === 0) impact(p, wr.n); } }
       if (n > 1 && k < 6 && e === G.me) tracer(muzzle(e), p, 1);
     }
     if (e === G.me && !w.pellets) tracer(muzzle(e), end, 1);
   }
   if (e === G.me) { Snd.play(id, null, 1); const kk = w.kick * (e.low ? .75 : 1) * (e.ads ? .85 : 1); if (kk) { G.punch = (G.punch || 0) + kk; G.punchX = rnd(-.35, .35) * kk; In.pitch = clamp(In.pitch + kk * .32, -1.54, 1.54); In.yaw += rnd(-.12, .12) * kk; } G.shake = Math.max(G.shake, w.pellets || w.scope ? .34 : .14); if (id === 'win') G.lever = .52; if (id !== 'knife') { const m = muzzle(e), bg = w.pellets || w.scope; smoke(m, fd, bg ? 9 : 5, bg ? 1.2 : .8); flashFx(m, fd, bg ? 1.1 : .7); } }
-  const wi = WIDS.indexOf(id); emit('s', e.idx, wi, r2(end[0]), r2(end[1]), r2(end[2]), kind);
+  if (G.m.du) e.heat = 1; e.col = { n: 0, k: new Map([...hits].map(([t, h]) => [t.gid, h.k || 0])) }; const wi = WIDS.indexOf(id); emit('s', e.idx, wi, r2(end[0]), r2(end[1]), r2(end[2]), kind);
   for (const [t, h] of hits) { const dm = Math.round(h.dmg), k = w.pellets ? 2.2 : .9; if (e === G.me) UI.hit(h.head, t, dm, h.p); emit('h', e.idx, t.gid, dm, h.head ? 1 : 0, wi, r2(fd[0] * k), r2(Math.max(0, fd[1] * k)), r2(fd[2] * k)); }
   if (w.mag && e.ammo[e.slot] <= 0) e.autoRel = .5; return true;
 }
 const r2 = v => Math.round(v * 100) / 100;
-function spreadOf(e) { const w = WEP[wid(e)]; if (!w.mag) return 0; const v = Math.hypot(e.vx, e.vz), b = e.ads ? w.aim : w.hip; return b + (e.bot ? 0 : (e.ads ? .0022 : .0052) * Math.min(v, 6)) + (e.ground ? 0 : .035); }
+function spreadOf(e) { const w = WEP[wid(e)]; if (!w.mag) return 0; const v = Math.hypot(e.vx, e.vz), b = (e.ads ? w.aim : w.hip) + (duel() ? Math.max(0, e.heat || 0) * DUEL.heat + v * DUEL.move : 0); return b + (e.bot ? 0 : (e.ads ? .0022 : .0052) * Math.min(v, 6)) + (e.ground ? 0 : .035); }
 function muzzle(e) {
   if (e === G.me && R.camM) { const id = wid(e), g = GUN[id], q = e.ads ? g.ads : g.hip, sd = id === 'twin' && e.shots % 2 ? -1 : 1; return M4.pt(R.camM, q[0] * sd * 1.25, (q[1] + g.mz[1]) * 1.25, (q[2] + g.mz[2]) * 1.05); }
   const d = dirOf(e.yaw, e.pitch); return e.muz || [e.rx + d[0] * .9 + Math.cos(e.yaw) * .1, e.ry + e.h * .8 + d[1] * .9, e.rz + d[2] * .9 - Math.sin(e.yaw) * .1];
@@ -167,7 +169,7 @@ function handle(peer, ev, mine) {
     const t = typeof b === 'string' && G.ents.get(b); if (!t) return; const K = [num(g, -25, 25), num(h, -5, 25), num(k, -25, 25)]; t.lastK = { k: K, head: !!d, wi: num(f, 0, 7) | 0 }; if (e && e !== t) hitFx(t, e, K, !!d, num(c, 0, 200), t.lastK.wi);
     if (t.own && e) applyHit(t, e, num(c, 0, 200), !!d, num(f, 0, 7) | 0, num(g, -25, 25), num(h, -5, 25), num(k, -25, 25));
   } else if (ty === 'd') {
-    if (!e) return; if (e.own && srv()) die(e); const K = typeof b === 'string' && G.ents.get(b), wi = num(c, 0, 7) | 0, fl = num(d, 0, 7) | 0; if (!e.own) { e.alive = false; e.deadT = .001; } onDeath(e, K, wi, fl);
+    if (!e) return; if (e.own && srv()) die(e); const K = typeof b === 'string' && G.ents.get(b), wi = num(c, 0, 7) | 0, fl = num(d, 0, 31) | 0; if (!e.own) { e.alive = false; e.deadT = .001; } onDeath(e, K, wi, fl);
   } else if (ty === 'g') { if (e) { G.nades.push({ gid: e.gid, idx: e.idx, own: e.own, x: num(b), y: num(c), z: num(d), vx: num(f, -40, 40), vy: num(g, -40, 40), vz: num(h, -40, 40), t: WEP.dyn.fuse, r: 0 }); e.throwT = .3; Snd.play('fuse', [num(b), num(c), num(d)], 1); } }
   else if (srv() && peer === G.peer) { // yalniz sunucudan bana gelenler
     if (ty === 'k') { const v = G.ents.get(b); if (e && v && Array.isArray(c)) killPop(e, v, c, num(d, 0, 99), num(f, 0, 999)); }
@@ -200,7 +202,7 @@ function onDeath(v, K, wi, fl) {
   { const h = v.lastK || { k: [0, 0, 0], head: false, wi: 7 }; v.lastK = null; if (wi === 7) h.wi = 7, h.k = [0, -.5, 0]; v.gunK = h.k; makeCorpse(v, h); }
   G.hats.push({ look: lookOf(v), x: v.rx, y: v.ry + v.h, z: v.rz, vx: rnd(-2, 2) + (v.vx || 0) * .4, vy: fl & 1 ? 4.2 : 1.8, vz: rnd(-2, 2) + (v.vz || 0) * .4, r: 0, w: rnd(2, 6), t: 0, yaw: v.yaw }); if (v.gunM) G.drops.push({ id: v.gunId, m: v.gunM, x: v.gunM[12], y: v.gunM[13], z: v.gunM[14], vy: .5, t: 0 });
   if (K && K.own && K !== v && !srv()) {
-    K.k++; K.streak++; const l = Rules.points(K, v, wi, fl, G.now); K.s += l.reduce((q, x) => q + x[1], 0); killPop(K, v, l, K.multi, K.streak);
+    if (K.col && wi < 5 && K.col.k.has(v.gid)) { if (K.col.k.get(v.gid)) fl |= 16; if (++K.col.n > 1) fl |= 8; } K.k++; K.streak++; const l = Rules.points(K, v, wi, fl, G.now); K.s += l.reduce((q, x) => q + x[1], 0); killPop(K, v, l, K.multi, K.streak);
   }
   if (v.own && K && K !== v) v.nem = K.gid; if (v === G.me) { G.killer = K && K !== v ? K.gid : null; UI.dead(K && K !== v ? K : null, WIDS[wi] || 'fall', fl & 1); }
 }
@@ -258,8 +260,8 @@ function react() {
   const m = G.m, L = G.last, D = m.du, H = m.hs; if (m.i !== L.i) { G.last = { i: m.i, ph: 0, n: 0, p: '', h: 0, hp: 0, hc: '', sc: H ? H.sc.join() : '' }; newMatch(); return; }
   if (m.ph && !L.ph) UI.end(); L.ph = m.ph; const me = G.me;
   if (D) {
-    if (D.n !== L.n) { L.n = D.n; for (const e of G.ents.values()) if (e.own) { if (e.gid === D.a || e.gid === D.b) { e.dyn = 0; spawn(e); } else { e.alive = false; e.respawn = 1e9; } } G.killer = null; UI.dead(null); }
-    if (D.p !== L.p) { L.p = D.p; const nm = g => { const e = G.ents.get(g); return e ? e.name : '?'; }; if (D.p === 0) { UI.ann(nm(D.a) + ' - ' + nm(D.b), 'Çan çalınca çek', 2.4); } else if (D.p === 1) { Snd.play('bell', null, 1.3); UI.ann('Çek!', '', 1); } else if (D.p === 2 && !m.ph) UI.ann(D.l === '-' ? 'Berabere' : nm(D.l) + ' kazandı', '', 2.2); }
+    if (D.n !== L.n) { L.n = D.n; if (me) { me.early = false; me.w0 = 0; } for (const e of G.ents.values()) if (e.own) { if (e.gid === D.a || e.gid === D.b) { e.dyn = 0; spawn(e); } else { e.alive = false; e.respawn = 1e9; } } G.killer = null; UI.dead(null); }
+    if (D.p !== L.p) { L.p = D.p; const nm = g => { const e = G.ents.get(g); return e ? e.name : '?'; }; if (D.p === 0) { UI.ann(nm(D.a) + ' - ' + nm(D.b), 'Bekle, çan çalınca çek. Erken basanın silahı tutukluk yapar', 2.8); } else if (D.p === 1) { Snd.play('bell', null, 1.3); if (me && me.early) { me.jam = DUEL.jam; UI.ann('Tutukluk!', 'Çandan önce tetiğe bastın', 1.1); } else { UI.ann('Çek!', '', 1); Snd.play('draw'); } } else if (D.p === 2 && !m.ph) UI.ann(D.l === '-' ? 'Berabere' : nm(D.l) + ' kazandı', '', 2.2); }
   }
   if (H) {
     if (H.h !== L.h) { L.h = H.h; for (const e of G.ents.values()) if (e.own) { if (!srv()) e.team ^= 1; e.alive = false; e.respawn = srv() ? .4 : .1; e.path = null; } UI.clear(); if (me) setTimeout(() => G.state === 'play' && UI.ann('Taraflar değişti', 'Şimdi ' + (me.team ? 'soyguncusun: kasayı aç, altını kaçır' : 'kanunsun: kasayı koru'), 3), 500); Snd.play('bell', null, .8); }
@@ -274,6 +276,11 @@ function hostTick(dt) {
   if (!srv()) Rules.tick(G.m, dt, all(), API, false); const E = all(), hum = E.filter(e => !e.bot), bots = E.filter(e => e.bot && e.own), want = G.room ? Rules.bots(G.m, hum.length, !priv()) : Math.min(G.m.g === 'duello' ? 1 : G.m.o.b, 9);
   if (bots.length < want) { const o = G.orphans.shift(); addBot(o); } else if (bots.length > want) { const n = [0, 0]; for (const e of E) n[e.team]++; const big = n[0] > n[1] ? 0 : 1; const b = bots.find(e => e.team === big) || bots[0]; G.ents.delete(b.gid); }
   if (teams() && !srv()) { const n = [0, 0]; for (const e of G.ents.values()) n[e.team]++; if (Math.abs(n[0] - n[1]) > 1) { const b = E.find(e => e.bot && e.own && e.team === (n[0] > n[1] ? 0 : 1)); if (b) { b.team ^= 1; b.alive = false; b.respawn = 1; } } }
+}
+
+/* duelloda candan once tetige basan cezalanir */
+function duelEarly(me, dt) {
+  me.w0 = (me.w0 || 0) + dt; if (In.l !== 1) return; In.l = 2; if (me.w0 < .7 || me.early || !me.alive) return; me.early = true; emit('e', me.idx); Snd.play('click'); UI.ann('Erken davrandın', 'Çan çalınca silahın bir an tutukluk yapacak', 1.6);
 }
 
 /* ---- cevrimici esitleme ---- */
@@ -344,14 +351,14 @@ function update(dt) {
   G.now += dt; G.pathBusy = false; const me = G.me; if (G.state !== 'play') return; if (G.room) pull(); if (!G.me) return; G.m.r = Math.max(0, G.m.r - dt); react();
   if (G.host && (hostT += dt) >= .1) { hostTick(Math.min(hostT, .5)); hostT = 0; } const D = G.m.du;
   if (me) {
-    const k = In.k, f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), c = Math.cos(In.yaw), n = Math.sin(In.yaw), I = G.I; me.yaw = In.yaw + (G.punchX || 0) + (G.swY || 0); me.pitch = clamp(In.pitch + (G.swP || 0) + (G.punch || 0) * .55, -1.55, 1.55); I.x = c * s - n * f; I.z = -n * s - c * f; I.low = !!k.KeyC; I.run = !!(k.ShiftLeft || k.ShiftRight); I.press = In.jumpBuf > 0; In.jumpBuf -= dt; if (D && D.p === 0) { I.x = I.z = 0; I.press = I.low = false; }
+    const k = In.k, f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), c = Math.cos(In.yaw), n = Math.sin(In.yaw), I = G.I; me.yaw = In.yaw + (G.punchX || 0) + (G.swY || 0); me.pitch = clamp(In.pitch + (G.swP || 0) + (G.punch || 0) * .55, -1.55, 1.55); I.x = c * s - n * f; I.z = -n * s - c * f; I.low = !!k.KeyC; I.run = !!(k.ShiftLeft || k.ShiftRight); I.press = In.jumpBuf > 0; In.jumpBuf -= dt; if (duel()) { I.run = I.press = false; if (D.p === 0) { I.x = I.z = 0; I.low = false; me.sw = Math.max(me.sw, .22); duelEarly(me, dt); } }
     if (me.alive) {
       const id = wid(me), w = WEP[id]; me.ads = !!(w.zoom && In.r && me.sw <= 0 && !me.lad && me.rel <= 0); if (In.l && In.l === 1) { if (tryFire(me)) In.l = 2; else if (me.cd <= 0 && me.sw <= 0) In.l = 2; } if (In.lUp) { In.lUp -= dt; if (In.l === 2 || In.lUp <= 0) In.l = In.lUp = 0; } if (k.KeyR && me.rel <= 0) startReload(me);
     }
   }
   for (const e of G.ents.values()) {
     if (!e.own) { if (e.alive) interp(e); e.cd = 0; continue; } if (e.prot > 0) e.prot -= dt; e.hurtT += dt;
-    if (e.alive) { tickWep(e, dt); if (e.autoRel > 0 && (e.autoRel -= dt) <= 0 && e.ammo[e.slot] <= 0) startReload(e); if (e.hurtT > 7 && e.hp < 100) e.hp = Math.min(100, e.hp + 9 * dt); if (e.bot) { if (G.m.ph) { e.I.x = e.I.z = 0; e.I.press = false; } else { botTick(e, dt); if (D && D.p === 0) { e.I.x = e.I.z = 0; e.I.press = false; } } }
+    if (e.alive) { tickWep(e, dt); if (e.autoRel > 0 && (e.autoRel -= dt) <= 0 && e.ammo[e.slot] <= 0) startReload(e); if (e.hurtT > 7 && e.hp < 100) e.hp = Math.min(100, e.hp + 9 * dt); if (e.bot) { if (G.m.ph) { e.I.x = e.I.z = 0; e.I.press = false; } else { botTick(e, dt); if (duel()) e.I.run = e.I.press = false; if (D && D.p === 0) { e.I.x = e.I.z = 0; e.I.press = false; } } }
       if (srv() && e.yl && G.ownRaw) { e.deny = e.yl[0] === e.li && e.yl[1] > 0 ? 0 : (e.deny || 0) + dt; if (e.deny > 1.6 + (Net.rtt || 0) / 700) { e.alive = false; e.respawn = .1; e.deny = 0; } } } // sunucu bu dogusu kabul etmedi: yeniden dog
     else if (!G.m.ph && !(D && D.p !== 'w') && (e.respawn -= dt) <= 0) { if (e === me) e.cls = S.cls; else if (Math.random() < .3) e.cls = rnd(4) | 0; spawn(e); }
   }
